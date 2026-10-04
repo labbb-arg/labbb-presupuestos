@@ -1,0 +1,201 @@
+import { test, expect, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+async function createQuote(page: Page, name = 'Example Customer') {
+  await page.goto('/#/quotations/new');
+  await page.getByLabel('Customer name *', { exact: true }).fill(name);
+  await page.getByLabel('Item 1 name', { exact: true }).fill('Example Item');
+  await page.getByLabel('Item 1 unit price', { exact: true }).fill('100');
+  await page.getByRole('button', { name: 'Save & preview', exact: true }).first().click();
+  await expect(page.getByRole('article', { name: 'Quotation document' })).toBeVisible();
+}
+
+test('complete quotation lifecycle: calculate, save, reload, edit, duplicate, search, filter, sort, delete', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Create New Quotation' }).first().click();
+  await page.getByLabel('Customer name *', { exact: true }).fill('Example Customer');
+  await page.getByLabel('Customer email', { exact: true }).fill('customer@example.com');
+  await page.getByLabel('Item 1 name', { exact: true }).fill('Example Item');
+  await page.getByLabel('Item 1 quantity', { exact: true }).fill('3');
+  await page.getByLabel('Item 1 unit price', { exact: true }).fill('19.99');
+  await page.getByLabel('Item 1 discount %', { exact: true }).fill('10');
+  await page.getByLabel('Item 1 tax %', { exact: true }).fill('20');
+  await expect(page.getByTestId('grand-total')).toContainText('64.76');
+  await page.getByRole('button', { name: 'Add Item', exact: true }).click();
+  await page.getByLabel('Item 2 name', { exact: true }).fill('Example Service');
+  await page.getByLabel('Item 2 quantity', { exact: true }).fill('2');
+  await page.getByLabel('Item 2 unit price', { exact: true }).fill('50');
+  await expect(page.getByTestId('grand-total')).toContainText('164.76');
+  await page.getByRole('button', { name: 'Move item 2 up', exact: true }).click();
+  await expect(page.getByLabel('Item 1 name', { exact: true })).toHaveValue('Example Service');
+  await page.getByRole('button', { name: 'Save & preview', exact: true }).first().click();
+  await expect(page.getByTestId('grand-total')).toContainText('164.76');
+  const originalNumber = await page.locator('h1').innerText();
+  await page.reload();
+  await expect(page.getByTestId('grand-total')).toContainText('164.76');
+  await page.getByRole('link', { name: 'Edit quotation', exact: true }).click();
+  await page.getByLabel('Item 1 quantity', { exact: true }).fill('3');
+  await expect(page.getByTestId('grand-total')).toContainText('214.76');
+  await page.getByRole('button', { name: 'Save & preview', exact: true }).first().click();
+  await page.getByLabel('Quotation status', { exact: true }).selectOption('Accepted');
+  await expect(page.locator('.preview-status .status')).toHaveText('Accepted');
+  await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
+  await expect(page.getByLabel('Quote number *', { exact: true })).not.toHaveValue(originalNumber);
+  await expect(page.getByLabel('Status', { exact: true })).toHaveValue('Draft');
+  await page.getByLabel('Customer name *', { exact: true }).fill('Example Customer Two');
+  await page.getByRole('button', { name: 'Save & preview', exact: true }).first().click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Quotations', exact: true }).click();
+  await expect(page.locator('tbody tr')).toHaveCount(2);
+  await page.getByLabel('Search quotations', { exact: true }).fill('Customer Two');
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await page.getByLabel('Search quotations', { exact: true }).clear();
+  await page.getByLabel('Filter by status', { exact: true }).selectOption('Accepted');
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await page.getByLabel('Filter by status', { exact: true }).selectOption('All statuses');
+  await page.getByLabel('Sort quotations', { exact: true }).selectOption('customer');
+  await expect(page.locator('tbody tr').first()).toContainText('Example Customer');
+  await page.getByRole('button', { name: `Delete ${originalNumber}`, exact: true }).click();
+  await page.getByRole('button', { name: 'Delete quotation', exact: true }).click();
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test('settings, logo, custom currency, saved snapshots, export and confirmed import', async ({
+  page,
+}, testInfo) => {
+  await page.goto('/#/settings');
+  await page.getByLabel('Business name', { exact: true }).fill('Example Business');
+  await page.getByLabel('Business email', { exact: true }).fill('hello@example.com');
+  await page.getByLabel('Default currency', { exact: true }).fill('CREDITS');
+  await page.getByLabel('Default tax rate (%)', { exact: true }).fill('10');
+  await page
+    .getByLabel('Upload business logo', { exact: true })
+    .setInputFiles({
+      name: 'logo.png',
+      mimeType: 'image/png',
+      buffer: await page.locator('.brand-mark').screenshot(),
+    });
+  await expect(page.getByAltText('Business logo preview')).toBeVisible();
+  await page.getByRole('button', { name: 'Save settings', exact: true }).click();
+  await page.reload();
+  await expect(page.getByLabel('Business name', { exact: true })).toHaveValue('Example Business');
+  await createQuote(page);
+  await expect(page.getByTestId('grand-total')).toHaveText('CREDITS 110.00');
+  await expect(page.getByRole('article')).toContainText('Example Business');
+  const previewUrl = page.url();
+  await page.goto('/#/settings');
+  const downloadEvent = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export Data', exact: true }).click();
+  const backup = await downloadEvent;
+  const path = testInfo.outputPath('export.backup.json');
+  await backup.saveAs(path);
+  expect(JSON.parse(await readFile(path, 'utf8')).quotations).toHaveLength(1);
+  await page.getByLabel('Business name', { exact: true }).fill('Example Business Two');
+  await page.getByRole('button', { name: 'Save settings', exact: true }).click();
+  await page.goto(previewUrl);
+  await expect(page.getByRole('article')).toContainText('Example Business');
+  await expect(page.getByRole('article')).not.toContainText('Example Business Two');
+  await page.goto('/#/settings');
+  await page.getByLabel('Import backup file', { exact: true }).setInputFiles(path);
+  await expect(page.getByRole('dialog')).toContainText('1 quotations');
+  await page.getByRole('button', { name: 'Replace & import', exact: true }).click();
+  await expect(page.getByLabel('Business name', { exact: true })).toHaveValue('Example Business');
+  await page.reload();
+  await expect(page.getByLabel('Default currency', { exact: true })).toHaveValue('CREDITS');
+  await page
+    .getByLabel('Import backup file', { exact: true })
+    .setInputFiles({
+      name: 'invalid.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from('{"version":999}'),
+    });
+  await expect(page.getByRole('alert')).toContainText('Invalid backup');
+  await expect(page.getByLabel('Business name', { exact: true })).toHaveValue('Example Business');
+});
+
+test('Classic / Modern, print button, A4 print styles and actual PDF output', async ({
+  page,
+}, testInfo) => {
+  await createQuote(page);
+  await page.getByRole('button', { name: 'Classic', exact: true }).click();
+  await expect(page.locator('.quote-document')).toHaveClass(/template-classic/);
+  await page.screenshot({ path: testInfo.outputPath('classic.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Modern', exact: true }).click();
+  await expect(page.locator('.quote-document')).toHaveClass(/template-modern/);
+  await page.evaluate(() => {
+    window.print = () => {
+      document.body.dataset.printed = 'yes';
+    };
+  });
+  await page.getByRole('button', { name: 'Print Quotation', exact: true }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-printed', 'yes');
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.getByRole('navigation')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Print Quotation', exact: true })).toBeHidden();
+  await expect(page.getByRole('article')).toBeVisible();
+  const pdf = await page.pdf({
+    path: testInfo.outputPath('quotation.pdf'),
+    format: 'A4',
+    preferCSSPageSize: true,
+    printBackground: true,
+  });
+  expect(pdf.byteLength).toBeGreaterThan(5000);
+  await page.screenshot({ path: testInfo.outputPath('print.png'), fullPage: true });
+});
+
+test('mobile creation stays within viewport and navigation remains usable', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.screenshot({ path: testInfo.outputPath('mobile-dashboard.png'), fullPage: true });
+  await page.getByRole('link', { name: 'Create New Quotation' }).first().click();
+  await page.getByLabel('Customer name *', { exact: true }).fill('Example Customer');
+  await page.getByLabel('Item 1 name', { exact: true }).fill('Example Item');
+  await page.getByLabel('Item 1 unit price', { exact: true }).fill('20');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('mobile-editor.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Save & preview', exact: true }).first().click();
+  await expect(page.getByRole('article')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('unsaved edits prompt before navigation and item deletion works', async ({ page }) => {
+  await createQuote(page);
+  await page.getByRole('link', { name: 'Edit quotation', exact: true }).click();
+  await page.getByRole('button', { name: 'Add Item', exact: true }).click();
+  await expect(page.getByTestId('item-row')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Delete item 2', exact: true }).click();
+  await expect(page.getByTestId('item-row')).toHaveCount(1);
+  await page.getByLabel('Customer name *', { exact: true }).fill('Unsaved Example');
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await page.getByRole('link', { name: 'Cancel', exact: true }).click();
+  await expect(page.getByLabel('Customer name *', { exact: true })).toHaveValue('Unsaved Example');
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('link', { name: 'Cancel', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Quotations', exact: true })).toBeVisible();
+});
+
+test('production app can reload and create a quotation offline after first load', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.ready;
+    if (!registration.active) throw new Error('Offline worker is not active');
+  });
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
+  await createQuote(page, 'Example Offline Customer');
+  await page.reload();
+  await expect(page.getByRole('article')).toContainText('Example Offline Customer');
+});

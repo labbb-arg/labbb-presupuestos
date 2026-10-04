@@ -1,0 +1,67 @@
+import React, { Component, type ErrorInfo, type ReactNode } from 'react';
+import ReactDOM from 'react-dom/client';
+import { createHashRouter, RouterProvider, Link } from 'react-router-dom';
+import { StoreProvider } from './store';
+import { Layout } from './components/Layout';
+import { Dashboard } from './pages/Dashboard';
+import { Quotations } from './pages/Quotations';
+import { QuoteEditor } from './pages/QuoteEditor';
+import { QuotePreview } from './pages/QuotePreview';
+import { Settings } from './pages/Settings';
+import './styles.css';
+
+class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(_error: Error, _info: ErrorInfo) {
+    /* Keep customer data out of logs. */
+  }
+  render() {
+    return this.state.failed ? (
+      <div className="fatal-error">
+        <h1>Something went wrong</h1>
+        <p>Your saved data has not been removed. Reload the page to try again.</p>
+        <button className="btn" onClick={() => location.reload()}>
+          Reload page
+        </button>
+      </div>
+    ) : (
+      this.props.children
+    );
+  }
+}
+const router = createHashRouter([
+  {
+    element: <Layout />,
+    children: [
+      { path: '/', element: <Dashboard /> },
+      { path: '/quotations', element: <Quotations /> },
+      { path: '/quotations/new', element: <QuoteEditor /> },
+      { path: '/quotations/:id/edit', element: <QuoteEditor /> },
+      { path: '/quotations/:id', element: <QuotePreview /> },
+      { path: '/settings', element: <Settings /> },
+      {
+        path: '*',
+        element: (
+          <div className="empty-state">
+            <h1>Page not found</h1>
+            <Link to="/" className="btn">
+              Back to dashboard
+            </Link>
+          </div>
+        ),
+      },
+    ],
+  },
+]);
+ReactDOM.createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>
+    <ErrorBoundary>
+      <StoreProvider>
+        <RouterProvider router={router} />
+      </StoreProvider>
+    </ErrorBoundary>
+  </React.StrictMode>,
+);

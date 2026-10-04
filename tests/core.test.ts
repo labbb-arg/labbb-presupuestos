@@ -1,0 +1,133 @@
+import { describe, expect, it, beforeEach } from 'vitest';
+import { calculate, fractionDigits, money } from '../src/lib/calculations';
+import {
+  newItem,
+  newQuotation,
+  nextNumber,
+  today,
+  withSavedQuotation,
+  effectiveStatus,
+} from '../src/lib/quotations';
+import { defaultData, parseBackup, readData, saveData, STORAGE_KEY } from '../src/lib/storage';
+import { quotationSchema } from '../src/types';
+
+const line = () => ({
+  ...newItem(),
+  name: 'Example Item',
+  quantity: 3,
+  unitPrice: 19.99,
+  discount: 10,
+  tax: 20,
+});
+const quote = () => ({
+  ...newQuotation(structuredClone(defaultData)),
+  customer: { name: 'Example Customer', email: 'customer@example.com', address: '', contact: '' },
+  items: [line()],
+});
+
+describe('quotation calculations', () => {
+  it('rounds each line half up and taxes the discounted amount', () => {
+    expect(calculate([line()])).toMatchObject({
+      subtotal: 59.97,
+      discount: 6,
+      tax: 10.79,
+      total: 64.76,
+    });
+  });
+  it('sums rounded line totals without floating point drift', () => {
+    expect(
+      calculate([
+        { ...line(), quantity: 1, unitPrice: 0.1, discount: 0, tax: 0 },
+        { ...line(), quantity: 1, unitPrice: 0.2, discount: 0, tax: 0 },
+      ]).total,
+    ).toBe(0.3);
+  });
+  it('supports fractional quantities, full discounts, and zero prices', () => {
+    expect(calculate([{ ...line(), quantity: 1.5, unitPrice: 100, discount: 100 }]).total).toBe(0);
+    expect(
+      calculate([{ ...line(), quantity: 1.5, unitPrice: 10, discount: 0, tax: 0 }]).total,
+    ).toBe(15);
+  });
+  it('uses currency precision and supports custom currency codes', () => {
+    expect(fractionDigits('JPY')).toBe(0);
+    expect(fractionDigits('KWD')).toBe(3);
+    expect(
+      calculate([{ ...line(), quantity: 1, unitPrice: 1.005, tax: 0, discount: 0 }]).total,
+    ).toBe(1.01);
+    expect(money(12.5, 'CREDITS')).toBe('CREDITS 12.50');
+  });
+});
+describe('numbers, statuses, and backup validation', () => {
+  it('never reuses a deleted sequence number', () => {
+    const data = withSavedQuotation(structuredClone(defaultData), quote());
+    data.quotations = [];
+    expect(nextNumber(data)).toBe(`QT-${today().slice(0, 4)}-002`);
+  });
+  it('continues numbering above an imported number even with stale counters', () => {
+    const q = quote();
+    q.number = `QT-${today().slice(0, 4)}-050`;
+    expect(nextNumber({ ...defaultData, quotations: [q] })).toContain('-051');
+  });
+  it('expires only sent quotes and preserves accepted quotes', () => {
+    const q = { ...quote(), validUntil: '2000-01-01' };
+    expect(effectiveStatus({ ...q, status: 'Sent' })).toBe('Expired');
+    expect(effectiveStatus({ ...q, status: 'Accepted' })).toBe('Accepted');
+    expect(effectiveStatus({ ...q, status: 'Draft' })).toBe('Draft');
+  });
+  it('rejects invalid rates and inverted dates', () => {
+    expect(quotationSchema.safeParse({ ...quote(), items: [{ ...line(), tax: -1 }] }).success).toBe(
+      false,
+    );
+    expect(quotationSchema.safeParse({ ...quote(), validUntil: '2000-01-01' }).success).toBe(false);
+  });
+  it('round-trips backups and rejects unsupported versions and duplicates', () => {
+    const data = withSavedQuotation(structuredClone(defaultData), quote());
+    expect(parseBackup(JSON.stringify(data))).toEqual(data);
+    expect(() => parseBackup(JSON.stringify({ ...data, version: 2 }))).toThrow('Invalid backup');
+    expect(() =>
+      parseBackup(
+        JSON.stringify({ ...data, quotations: [data.quotations[0], data.quotations[0]] }),
+      ),
+    ).toThrow('Duplicate');
+  });
+  it('rejects external logos and malformed JSON without changing data', () => {
+    expect(() => parseBackup('{broken')).toThrow();
+    expect(() =>
+      parseBackup(
+        JSON.stringify({
+          ...defaultData,
+          business: { ...defaultData.business, logo: 'https://example.com/logo.png' },
+        }),
+      ),
+    ).toThrow('Invalid backup');
+  });
+});
+describe('storage failure handling', () => {
+  beforeEach(() => {
+    const entries = new Map<string, string>();
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key: string) => entries.get(key) ?? null,
+        setItem: (key: string, value: string) => entries.set(key, value),
+      },
+    });
+  });
+  it('persists quotes and rejects stale writes from another tab', () => {
+    saveData(withSavedQuotation(readData(), quote()), 0);
+    expect(readData().quotations).toHaveLength(1);
+    expect(() => saveData(structuredClone(defaultData), 0)).toThrow('another tab');
+  });
+  it('does not overwrite corrupt stored data', () => {
+    localStorage.setItem(STORAGE_KEY, 'original broken data');
+    expect(() => readData()).toThrow();
+    expect(() => saveData(structuredClone(defaultData), 0)).toThrow();
+    expect(localStorage.getItem(STORAGE_KEY)).toBe('original broken data');
+  });
+  it('reports full storage instead of pretending to save', () => {
+    localStorage.setItem = () => {
+      throw new Error('quota');
+    };
+    expect(() => saveData(structuredClone(defaultData), 0)).toThrow('storage is full');
+  });
+});
