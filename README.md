@@ -37,18 +37,18 @@ The application starts with an empty workspace. All placeholders and test fixtur
 
 ### Installation
 
-Install Node.js 22.12 or newer and npm. Download or clone the repository, open a terminal in the project directory, and run:
+Install Node.js 22.12 or newer and pnpm 10.30.0 (see packageManager in package.json). Download or clone the repository, open a terminal in the project directory, and run:
 
 ```bash
-npm install
+pnpm install --frozen-lockfile
 ```
 
-The lockfile is committed. Use `npm ci` for reproducible CI installs.
+The lockfile is committed. Use `pnpm install --frozen-lockfile` for reproducible CI installs.
 
 ### Run Locally
 
 ```bash
-npm run dev
+pnpm run dev
 ```
 
 Open `http://127.0.0.1:5178`. The port is fixed to avoid silently opening a different browser storage workspace. Stop any other process using that port or explicitly choose another port.
@@ -56,8 +56,8 @@ Open `http://127.0.0.1:5178`. The port is fixed to avoid silently opening a diff
 ### Build
 
 ```bash
-npm run build
-npm run preview
+pnpm run build
+pnpm run preview
 ```
 
 The production output is in `dist/`. Preview it at `http://127.0.0.1:4178`. A static HTTP server is required to serve these assets; there is no application backend. Opening `index.html` directly using `file://` is unsupported.
@@ -65,10 +65,10 @@ The production output is in `dist/`. Preview it at `http://127.0.0.1:4178`. A st
 ### Testing
 
 ```bash
-npm test
-npm run build
-npx playwright install chromium
-npm run test:e2e
+pnpm test
+pnpm run build
+pnpm exec playwright install chromium
+pnpm run test:e2e
 ```
 
 The browser suite starts its own production preview server and covers creation, calculation, editing, persistence, duplication, deletion, search, filtering, sorting, settings, logos, templates, printing, backup round trips, mobile layouts, unsaved changes, and offline reloads. Tests run in isolated browser contexts with fictional data. Test outputs and downloaded backups are ignored by Git.
@@ -151,7 +151,7 @@ Change design tokens and document styles in `src/styles.css`. Calculation rules 
 
 ## Deployment
 
-Run `npm run build` and serve only the contents of `dist/` from any static hosting provider or local static web server. Hash routing and relative asset paths allow deployment at the domain root or in a subdirectory without application route rewrites.
+Run `pnpm run build` and serve only the contents of `dist/` from any static hosting provider or local static web server. Hash routing and relative asset paths allow deployment at the domain root or in a subdirectory without application route rewrites.
 
 For GitHub Pages, build with GitHub Actions and upload `dist/` using the official Pages deployment actions, or publish the built assets using your preferred static deployment workflow. No environment variables, credentials, or backend services are needed by the application.
 
