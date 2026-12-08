@@ -25,7 +25,8 @@ jobs:
         run: |
           rm -rf node_modules package-lock.json
           npm pkg set 'dependencies.react-router-dom=7.18.5' 'dependencies.zod=4.6.6' 'devDependencies.vitest=4.1.12'
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm --version
+          npx --yes npm@10.9.4 install --package-lock-only --ignore-scripts --no-audit --no-fund
           npm ci
           npm audit --omit=dev --json || true
           npm audit --json || true
