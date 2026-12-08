@@ -8,7 +8,7 @@ export const defaultData: Database = {
   counters: {},
   business: { name: '', email: '', phone: '', address: '', website: '', logo: '' },
   preferences: {
-    currency: 'USD',
+    currency: 'ARS',
     taxRate: 0,
     template: 'modern',
     paymentTerms: 'Payment is due within 30 days of acceptance.',
