@@ -94,7 +94,7 @@ describe('numbers, statuses, and backup validation', () => {
   it('round-trips backups and rejects unsupported versions and duplicates', () => {
     const data = withSavedQuotation(structuredClone(defaultData), quote());
     expect(parseBackup(JSON.stringify(data))).toEqual(data);
-    expect(() => parseBackup(JSON.stringify({ ...data, version: 2 }))).toThrow('Invalid backup');
+    expect(() => parseBackup(JSON.stringify({ ...data, version: 2 }))).toThrow('Respaldo inválido');
     expect(() =>
       parseBackup(
         JSON.stringify({ ...data, quotations: [data.quotations[0], data.quotations[0]] }),
@@ -110,7 +110,7 @@ describe('numbers, statuses, and backup validation', () => {
           business: { ...defaultData.business, logo: 'https://example.com/logo.png' },
         }),
       ),
-    ).toThrow('Invalid backup');
+    ).toThrow('Respaldo inválido');
   });
 });
 describe('storage failure handling', () => {
@@ -127,7 +127,7 @@ describe('storage failure handling', () => {
   it('persists quotes and rejects stale writes from another tab', () => {
     saveData(withSavedQuotation(readData(), quote()), 0);
     expect(readData().quotations).toHaveLength(1);
-    expect(() => saveData(structuredClone(defaultData), 0)).toThrow('another tab');
+    expect(() => saveData(structuredClone(defaultData), 0)).toThrow('otra pestaña');
   });
   it('does not overwrite corrupt stored data', () => {
     localStorage.setItem(STORAGE_KEY, 'original broken data');
@@ -139,6 +139,6 @@ describe('storage failure handling', () => {
     localStorage.setItem = () => {
       throw new Error('quota');
     };
-    expect(() => saveData(structuredClone(defaultData), 0)).toThrow('storage is full');
+    expect(() => saveData(structuredClone(defaultData), 0)).toThrow('almacenamiento está lleno');
   });
 });
