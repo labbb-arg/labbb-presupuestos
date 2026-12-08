@@ -21,6 +21,13 @@ jobs:
       - name: Audit all dependencies
         run: npm audit --json
         continue-on-error: true
+      - name: Evaluate compatible dependency fixes (no repository write)
+        run: |
+          npm audit fix --package-lock-only --ignore-scripts || true
+          git diff -- package.json package-lock.json
+          npm ci
+          npm audit --omit=dev --json || true
+          npm audit --json || true
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
