@@ -9,7 +9,7 @@ import {
   effectiveStatus,
 } from '../src/lib/quotations';
 import { defaultData, parseBackup, readData, saveData, STORAGE_KEY } from '../src/lib/storage';
-import { quotationSchema } from '../src/types';
+import { MAX_UNIT_PRICE, quotationSchema } from '../src/types';
 
 const line = () => ({
   ...newItem(),
@@ -26,6 +26,17 @@ const quote = () => ({
 });
 
 describe('quotation calculations', () => {
+  it('defaults to ARS and formats Argentine currency', () => {
+    expect(defaultData.preferences.currency).toBe('ARS');
+    expect(money(1234.56, 'ARS')).toContain('1.234,56');
+  });
+  it('accepts large prices and rejects prices above the shared limit', () => {
+    const q = quote();
+    const item = { ...line(), quantity: 2, unitPrice: MAX_UNIT_PRICE, discount: 10, tax: 0 };
+    expect(quotationSchema.safeParse({ ...q, items: [item] }).success).toBe(true);
+    expect(calculate([item], 'ARS').total).toBe(180_000_000);
+    expect(quotationSchema.safeParse({ ...q, items: [{ ...item, unitPrice: MAX_UNIT_PRICE + 1 }] }).success).toBe(false);
+  });
   it('rounds each line half up and taxes the discounted amount', () => {
     expect(calculate([line()])).toMatchObject({
       subtotal: 59.97,
