@@ -111,7 +111,7 @@ function EditorForm({ initial, isNew }: { initial: Quotation; isNew: boolean }) 
                   ))}
                 </select>
               </Field>
-              <Field label="Quote date *">
+              <Field label="Fecha de emisión *">
                 <input
                   type="date"
                   required
@@ -119,7 +119,7 @@ function EditorForm({ initial, isNew }: { initial: Quotation; isNew: boolean }) 
                   onChange={(e) => update({ date: e.target.value })}
                 />
               </Field>
-              <Field label="Valid until *">
+              <Field label="Válido hasta *">
                 <input
                   type="date"
                   min={quote.date}
@@ -128,7 +128,7 @@ function EditorForm({ initial, isNew }: { initial: Quotation; isNew: boolean }) 
                   onChange={(e) => update({ validUntil: e.target.value })}
                 />
               </Field>
-              <Field label="Currency *" hint="Choose a currency or enter your own code.">
+              <Field label="Moneda *" hint="Elegí una moneda o ingresá tu propio código.">
                 <input
                   list="currencies"
                   required
