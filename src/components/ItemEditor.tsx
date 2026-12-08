@@ -1,5 +1,5 @@
 import { Plus, Trash2, ChevronUp, ChevronDown } from 'lucide-react';
-import type { Item } from '../types';
+import { MAX_UNIT_PRICE, type Item } from '../types';
 import { newItem } from '../lib/quotations';
 import { calculate, money } from '../lib/calculations';
 
@@ -99,7 +99,7 @@ export function ItemEditor({
               {(
                 [
                   { key: 'quantity', label: 'Quantity', max: 10000, step: '0.001' },
-                  { key: 'unitPrice', label: 'Unit price', max: 1000000, step: '0.0001' },
+                  { key: 'unitPrice', label: 'Unit price', max: MAX_UNIT_PRICE, step: '0.0001' },
                   { key: 'discount', label: 'Discount %', max: 100, step: '0.01' },
                   { key: 'tax', label: 'Tax %', max: 100, step: '0.01' },
                 ] as const
