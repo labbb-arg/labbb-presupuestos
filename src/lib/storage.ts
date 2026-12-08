@@ -11,11 +11,11 @@ export const defaultData: Database = {
     currency: 'ARS',
     taxRate: 0,
     template: 'modern',
-    paymentTerms: 'Payment is due within 30 days of acceptance.',
-    notes: 'Thank you for considering this quotation.',
+    paymentTerms: '',
+    notes: '¡Gracias por considerar este presupuesto!',
     terms:
-      'This quotation is valid until the date shown. Changes to the scope may require a revised quotation.',
-    deliveryTerms: 'Delivery or service dates will be agreed upon acceptance.',
+      'Este presupuesto es válido hasta la fecha indicada. Los cambios en el alcance pueden requerir un nuevo presupuesto.',
+    deliveryTerms: '',
   },
 };
 
