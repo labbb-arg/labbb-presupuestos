@@ -6,17 +6,17 @@ export function Layout() {
   const { notice, notify, storageError } = useStore();
   const location = useLocation();
   const current = location.pathname.startsWith('/settings')
-    ? 'Settings'
+    ? 'Configuración'
     : location.pathname.startsWith('/quotations')
-      ? 'Quotations'
-      : 'Overview';
+      ? 'Presupuestos'
+      : 'Inicio';
   return (
     <div className="app-shell">
       <button
         className="skip-link no-print"
         onClick={() => document.getElementById('main-content')?.focus()}
       >
-        Skip to content
+        Ir al contenido
       </button>
       <aside className="sidebar no-print">
         <Link className="brand" to="/">
@@ -24,64 +24,64 @@ export function Layout() {
             <FileText size={24} />
           </span>
           <span>
-            Quotation<span className="brand-sub">MANAGER</span>
+            Labbb<span className="brand-sub">PRESUPUESTOS</span>
           </span>
         </Link>
-        <div className="nav-caption">WORKSPACE</div>
-        <nav aria-label="Main navigation">
+        <div className="nav-caption">ESPACIO DE TRABAJO</div>
+        <nav aria-label="Navegación principal">
           <NavLink to="/" end>
             <LayoutDashboard size={19} />
-            Dashboard
+            Inicio
           </NavLink>
           <NavLink to="/quotations">
             <FileText size={19} />
-            Quotations
+            Presupuestos
           </NavLink>
           <NavLink to="/settings">
             <Settings size={19} />
-            Settings
+            Configuración
           </NavLink>
         </nav>
         <div className="sidebar-bottom">
           <div className="local-label">
             <HardDrive size={17} />
-            <strong>Made to stay local</strong>
+            <strong>Guardado local</strong>
           </div>
           <p>
-            Your quotations, on this browser.
+            Tus presupuestos, en este navegador.
             <br />
-            Back up anytime in Settings.
+            Creá respaldos desde Configuración.
           </p>
-          <span className="version-label">Quotation Manager · v1.0</span>
+          <span className="version-label">Labbb Presupuestos · v1.0</span>
         </div>
       </aside>
       <div className="main-shell">
         <div className="topbar no-print">
           <span className="breadcrumb">
-            Workspace <span>/</span> <strong>{current}</strong>
+            Inicio <span>/</span> <strong>{current}</strong>
           </span>
           <Link className="btn btn-small" to="/quotations/new">
             <Plus size={16} />
-            New quotation
+            Nuevo presupuesto
           </Link>
         </div>
         <main id="main-content" className="main-content" tabIndex={-1}>
           {storageError && (
             <div className="alert alert-error no-print" role="alert">
-              {storageError} <Link to="/settings">Open Settings</Link>
+              {storageError} <Link to="/settings">Abrir configuración</Link>
             </div>
           )}
           <Outlet />
         </main>
         <footer className="app-footer no-print">
-          <span>Simple quotations. Clear business.</span>
-          <span>Stored on your device</span>
+          <span>Presupuestos simples para tu negocio.</span>
+          <span>Guardado en tu dispositivo</span>
         </footer>
       </div>
       {notice && (
         <div className="toast no-print" role="status">
           <span>{notice}</span>
-          <button aria-label="Dismiss notification" onClick={() => notify('')}>
+          <button aria-label="Cerrar notificación" onClick={() => notify('')}>
             <X size={18} />
           </button>
         </div>
