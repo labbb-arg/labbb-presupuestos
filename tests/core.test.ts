@@ -99,10 +99,10 @@ describe('numbers, statuses, and backup validation', () => {
       parseBackup(
         JSON.stringify({ ...data, quotations: [data.quotations[0], data.quotations[0]] }),
       ),
-    ).toThrow('Duplicate');
+    ).toThrow('Respaldo inválido');
   });
   it('rejects external logos and malformed JSON without changing data', () => {
-    expect(() => parseBackup('{broken')).toThrow();
+    expect(() => parseBackup('{broken')).toThrow('el archivo no contiene JSON válido');
     expect(() =>
       parseBackup(
         JSON.stringify({
