@@ -45,7 +45,7 @@ function EditorForm({ initial, isNew }: { initial: Quotation; isNew: boolean }) 
       updatedAt: new Date().toISOString(),
     });
     if (!parsed.success) {
-      setError(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join(' '));
+      setError('Revisá los datos del presupuesto: campos obligatorios, fechas, importes y porcentajes. La fecha de vencimiento no puede ser anterior a la emisión.');
       return;
     }
     if (
