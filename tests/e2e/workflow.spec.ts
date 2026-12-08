@@ -25,22 +25,22 @@ test('complete quotation lifecycle: calculate, save, reload, edit, duplicate, se
   await page.getByLabel('Item 1 unit price', { exact: true }).fill('19.99');
   await page.getByLabel('Item 1 discount %', { exact: true }).fill('10');
   await page.getByLabel('Item 1 tax %', { exact: true }).fill('20');
-  await expect(page.getByTestId('grand-total')).toContainText('64.76');
+  await expect(page.getByTestId('grand-total')).toContainText('64,76');
   await page.getByRole('button', { name: 'Add Item', exact: true }).click();
   await page.getByLabel('Item 2 name', { exact: true }).fill('Example Service');
   await page.getByLabel('Item 2 quantity', { exact: true }).fill('2');
   await page.getByLabel('Item 2 unit price', { exact: true }).fill('50');
-  await expect(page.getByTestId('grand-total')).toContainText('164.76');
+  await expect(page.getByTestId('grand-total')).toContainText('164,76');
   await page.getByRole('button', { name: 'Move item 2 up', exact: true }).click();
   await expect(page.getByLabel('Item 1 name', { exact: true })).toHaveValue('Example Service');
   await page.getByRole('button', { name: 'Save & preview', exact: true }).first().click();
-  await expect(page.getByTestId('grand-total')).toContainText('164.76');
+  await expect(page.getByTestId('grand-total')).toContainText('164,76');
   const originalNumber = await page.locator('h1').innerText();
   await page.reload();
-  await expect(page.getByTestId('grand-total')).toContainText('164.76');
+  await expect(page.getByTestId('grand-total')).toContainText('164,76');
   await page.getByRole('link', { name: 'Edit quotation', exact: true }).click();
   await page.getByLabel('Item 1 quantity', { exact: true }).fill('3');
-  await expect(page.getByTestId('grand-total')).toContainText('214.76');
+  await expect(page.getByTestId('grand-total')).toContainText('214,76');
   await page.getByRole('button', { name: 'Save & preview', exact: true }).first().click();
   await page.getByLabel('Quotation status', { exact: true }).selectOption('Accepted');
   await expect(page.locator('.preview-status .status')).toHaveText('Accepted');
@@ -173,11 +173,17 @@ test('unsaved edits prompt before navigation and item deletion works', async ({ 
   await page.getByRole('button', { name: 'Delete item 2', exact: true }).click();
   await expect(page.getByTestId('item-row')).toHaveCount(1);
   await page.getByLabel('Customer name *', { exact: true }).fill('Unsaved Example');
-  page.once('dialog', (dialog) => dialog.dismiss());
-  await page.getByRole('link', { name: 'Cancel', exact: true }).click();
+  const dismissed = page.waitForEvent('dialog').then(async (dialog) => {
+    expect(dialog.type()).toBe('confirm');
+    await dialog.dismiss();
+  });
+  await Promise.all([dismissed, page.getByRole('link', { name: 'Cancel', exact: true }).click()]);
   await expect(page.getByLabel('Customer name *', { exact: true })).toHaveValue('Unsaved Example');
-  page.once('dialog', (dialog) => dialog.accept());
-  await page.getByRole('link', { name: 'Cancel', exact: true }).click();
+  const accepted = page.waitForEvent('dialog').then(async (dialog) => {
+    expect(dialog.type()).toBe('confirm');
+    await dialog.accept();
+  });
+  await Promise.all([accepted, page.getByRole('link', { name: 'Cancel', exact: true }).click()]);
   await expect(page.getByRole('heading', { name: 'Quotations', exact: true })).toBeVisible();
 });
 
