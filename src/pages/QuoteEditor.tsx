@@ -138,7 +138,7 @@ function EditorForm({ initial, isNew }: { initial: Quotation; isNew: boolean }) 
                   onChange={(e) => update({ currency: e.target.value.toUpperCase() })}
                 />
                 <datalist id="currencies">
-                  {['USD', 'EUR', 'GBP', 'CNY'].map((c) => (
+                  {['ARS', 'USD', 'EUR', 'GBP', 'CNY'].map((c) => (
                     <option key={c} value={c} />
                   ))}
                 </datalist>
@@ -234,9 +234,9 @@ function EditorForm({ initial, isNew }: { initial: Quotation; isNew: boolean }) 
           <section className="panel summary-panel">
             <div className="section-heading">
               <h2>Quotation summary</h2>
-              <span className="currency-tag">{quote.currency || 'USD'}</span>
+              <span className="currency-tag">{quote.currency || 'ARS'}</span>
             </div>
-            <Totals items={quote.items} currency={quote.currency || 'USD'} />
+            <Totals items={quote.items} currency={quote.currency || 'ARS'} />
             <div className="summary-footnote">
               Totals update as you edit. Each line is rounded to the currency’s precision.
             </div>
