@@ -75,16 +75,16 @@ export function EmptyState({ filtered = false }: { filtered?: boolean }) {
       <div className="empty-icon">
         <FileText size={30} />
       </div>
-      <h3>{filtered ? 'No matching quotations' : 'Your next quotation starts here'}</h3>
+      <h3>{filtered ? 'No hay presupuestos que coincidan' : 'Tu próximo presupuesto empieza acá'}</h3>
       <p>
         {filtered
-          ? 'Try a different search or status filter.'
-          : 'Add your customer and items. We’ll take care of the numbers.'}
+          ? 'Probá con otra búsqueda o estado.'
+          : 'Cargá tu cliente y los productos o servicios. Nosotros hacemos los cálculos.'}
       </p>
       {!filtered && (
         <Link className="btn btn-primary" to="/quotations/new">
           <Plus size={18} />
-          Create New Quotation
+          Crear presupuesto
         </Link>
       )}
     </div>
@@ -110,7 +110,7 @@ export function Modal({
     >
       <div className="modal-heading">
         <h2>{title}</h2>
-        <button className="icon-button" onClick={onClose} aria-label="Close dialog">
+        <button className="icon-button" onClick={onClose} aria-label="Cerrar ventana">
           <X size={20} />
         </button>
       </div>
@@ -122,7 +122,7 @@ export function useUnsavedChanges(dirty: boolean) {
   const blocker = useBlocker(dirty);
   useEffect(() => {
     if (blocker.state === 'blocked') {
-      if (window.confirm('Leave without saving your changes?')) blocker.proceed();
+      if (window.confirm('¿Salir sin guardar los cambios?')) blocker.proceed();
       else blocker.reset();
     }
   }, [blocker]);
