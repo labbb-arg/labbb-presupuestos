@@ -15,6 +15,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --json
+        continue-on-error: true
+      - name: Audit all dependencies
+        run: npm audit --json
+        continue-on-error: true
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
