@@ -13,7 +13,7 @@ export function fractionDigits(currency: string) {
   }
 }
 
-export function calculate(items: Item[], currency = 'USD') {
+export function calculate(items: Item[], currency = 'ARS') {
   const precision = fractionDigits(currency);
   const round = (n: Decimal) => n.toDecimalPlaces(precision, Decimal.ROUND_HALF_UP);
   const lines = items.map((item) => {
@@ -45,7 +45,7 @@ export function calculate(items: Item[], currency = 'USD') {
 
 export function money(amount: number, currency: string, unitPrice = false) {
   try {
-    return new Intl.NumberFormat('en-US', {
+    return new Intl.NumberFormat(currency === 'ARS' ? 'es-AR' : 'en-US', {
       style: 'currency',
       currency,
       currencyDisplay: 'code',
