@@ -69,53 +69,53 @@ test('settings, logo, custom currency, saved snapshots, export and confirmed imp
   page,
 }, testInfo) => {
   await page.goto('/#/settings');
-  await page.getByLabel('Business name', { exact: true }).fill('Example Business');
-  await page.getByLabel('Business email', { exact: true }).fill('hello@example.com');
-  await page.getByLabel('Default currency', { exact: true }).fill('CREDITS');
-  await page.getByLabel('Default tax rate (%)', { exact: true }).fill('10');
+  await page.getByLabel('Nombre del negocio', { exact: true }).fill('Example Business');
+  await page.getByLabel('Correo del negocio', { exact: true }).fill('hello@example.com');
+  await page.getByLabel('Moneda predeterminada', { exact: true }).fill('CREDITS');
+  await page.getByLabel('Impuesto predeterminado (%)', { exact: true }).fill('10');
   await page
-    .getByLabel('Upload business logo', { exact: true })
+    .getByLabel('Cargar logo del negocio', { exact: true })
     .setInputFiles({
       name: 'logo.png',
       mimeType: 'image/png',
       buffer: await page.locator('.brand-mark').screenshot(),
     });
-  await expect(page.getByAltText('Business logo preview')).toBeVisible();
-  await page.getByRole('button', { name: 'Save settings', exact: true }).click();
+  await expect(page.getByAltText('Vista previa del logo')).toBeVisible();
+  await page.getByRole('button', { name: 'Guardar configuración', exact: true }).click();
   await page.reload();
-  await expect(page.getByLabel('Business name', { exact: true })).toHaveValue('Example Business');
+  await expect(page.getByLabel('Nombre del negocio', { exact: true })).toHaveValue('Example Business');
   await createQuote(page);
   await expect(page.getByTestId('grand-total')).toHaveText('CREDITS 110.00');
   await expect(page.getByRole('article')).toContainText('Example Business');
   const previewUrl = page.url();
   await page.goto('/#/settings');
   const downloadEvent = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export Data', exact: true }).click();
+  await page.getByRole('button', { name: 'Exportar respaldo', exact: true }).click();
   const backup = await downloadEvent;
   const path = testInfo.outputPath('export.backup.json');
   await backup.saveAs(path);
   expect(JSON.parse(await readFile(path, 'utf8')).quotations).toHaveLength(1);
-  await page.getByLabel('Business name', { exact: true }).fill('Example Business Two');
-  await page.getByRole('button', { name: 'Save settings', exact: true }).click();
+  await page.getByLabel('Nombre del negocio', { exact: true }).fill('Example Business Two');
+  await page.getByRole('button', { name: 'Guardar configuración', exact: true }).click();
   await page.goto(previewUrl);
   await expect(page.getByRole('article')).toContainText('Example Business');
   await expect(page.getByRole('article')).not.toContainText('Example Business Two');
   await page.goto('/#/settings');
-  await page.getByLabel('Import backup file', { exact: true }).setInputFiles(path);
-  await expect(page.getByRole('dialog')).toContainText('1 quotations');
-  await page.getByRole('button', { name: 'Replace & import', exact: true }).click();
-  await expect(page.getByLabel('Business name', { exact: true })).toHaveValue('Example Business');
+  await page.getByLabel('Importar archivo de respaldo', { exact: true }).setInputFiles(path);
+  await expect(page.getByRole('dialog')).toContainText('1 presupuestos');
+  await page.getByRole('button', { name: 'Reemplazar e importar', exact: true }).click();
+  await expect(page.getByLabel('Nombre del negocio', { exact: true })).toHaveValue('Example Business');
   await page.reload();
-  await expect(page.getByLabel('Default currency', { exact: true })).toHaveValue('CREDITS');
+  await expect(page.getByLabel('Moneda predeterminada', { exact: true })).toHaveValue('CREDITS');
   await page
-    .getByLabel('Import backup file', { exact: true })
+    .getByLabel('Importar archivo de respaldo', { exact: true })
     .setInputFiles({
       name: 'invalid.json',
       mimeType: 'application/json',
       buffer: Buffer.from('{"version":999}'),
     });
-  await expect(page.getByRole('alert')).toContainText('Invalid backup');
-  await expect(page.getByLabel('Business name', { exact: true })).toHaveValue('Example Business');
+  await expect(page.getByRole('alert')).toContainText('Respaldo inválido');
+  await expect(page.getByLabel('Nombre del negocio', { exact: true })).toHaveValue('Example Business');
 });
 
 test('Classic / Modern, print button, A4 print styles and actual PDF output', async ({
