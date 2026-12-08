@@ -7,7 +7,7 @@ async function createQuote(page: Page, name = 'Example Customer') {
   await page.getByLabel('Ítem 1 nombre', { exact: true }).fill('Example Item');
   await page.getByLabel('Ítem 1 precio unitario', { exact: true }).fill('100');
   await page.getByRole('button', { name: 'Guardar y previsualizar', exact: true }).first().click();
-  await expect(page.getByRole('article', { name: 'Quotation document' })).toBeVisible();
+  await expect(page.getByRole('article', { name: 'Documento del presupuesto' })).toBeVisible();
 }
 
 test('complete quotation lifecycle: calculate, save, reload, edit, duplicate, search, filter, sort, delete', async ({
@@ -38,13 +38,13 @@ test('complete quotation lifecycle: calculate, save, reload, edit, duplicate, se
   const originalNumber = await page.locator('h1').innerText();
   await page.reload();
   await expect(page.getByTestId('grand-total')).toContainText('164,76');
-  await page.getByRole('link', { name: 'Edit quotation', exact: true }).click();
+  await page.getByRole('link', { name: 'Editar presupuesto', exact: true }).click();
   await page.getByLabel('Ítem 1 cantidad', { exact: true }).fill('3');
   await expect(page.getByTestId('grand-total')).toContainText('214,76');
   await page.getByRole('button', { name: 'Guardar y previsualizar', exact: true }).first().click();
-  await page.getByLabel('Quotation status', { exact: true }).selectOption('Accepted');
+  await page.getByLabel('Estado del presupuesto', { exact: true }).selectOption('Accepted');
   await expect(page.locator('.preview-status .status')).toHaveText('Aceptado');
-  await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
+  await page.getByRole('button', { name: 'Duplicar', exact: true }).click();
   await expect(page.getByLabel('Número de presupuesto *', { exact: true })).not.toHaveValue(originalNumber);
   await expect(page.getByLabel('Estado', { exact: true })).toHaveValue('Draft');
   await page.getByLabel('Nombre del cliente *', { exact: true }).fill('Example Customer Two');
@@ -122,21 +122,21 @@ test('Classic / Modern, print button, A4 print styles and actual PDF output', as
   page,
 }, testInfo) => {
   await createQuote(page);
-  await page.getByRole('button', { name: 'Classic', exact: true }).click();
+  await page.getByRole('button', { name: 'Clásica', exact: true }).click();
   await expect(page.locator('.quote-document')).toHaveClass(/template-classic/);
   await page.screenshot({ path: testInfo.outputPath('classic.png'), fullPage: true });
-  await page.getByRole('button', { name: 'Modern', exact: true }).click();
+  await page.getByRole('button', { name: 'Moderna', exact: true }).click();
   await expect(page.locator('.quote-document')).toHaveClass(/template-modern/);
   await page.evaluate(() => {
     window.print = () => {
       document.body.dataset.printed = 'yes';
     };
   });
-  await page.getByRole('button', { name: 'Print Quotation', exact: true }).click();
+  await page.getByRole('button', { name: 'Imprimir o guardar PDF', exact: true }).click();
   await expect(page.locator('body')).toHaveAttribute('data-printed', 'yes');
   await page.emulateMedia({ media: 'print' });
   await expect(page.getByRole('navigation')).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Print Quotation', exact: true })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Imprimir o guardar PDF', exact: true })).toBeHidden();
   await expect(page.getByRole('article')).toBeVisible();
   const pdf = await page.pdf({
     path: testInfo.outputPath('quotation.pdf'),
@@ -167,7 +167,7 @@ test('mobile creation stays within viewport and navigation remains usable', asyn
 
 test('unsaved edits prompt before navigation and item deletion works', async ({ page }) => {
   await createQuote(page);
-  await page.getByRole('link', { name: 'Edit quotation', exact: true }).click();
+  await page.getByRole('link', { name: 'Editar presupuesto', exact: true }).click();
   await page.getByRole('button', { name: 'Agregar ítem', exact: true }).click();
   await expect(page.getByTestId('item-row')).toHaveCount(2);
   await page.getByRole('button', { name: 'Eliminar ítem 2', exact: true }).click();
