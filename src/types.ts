@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export const MAX_UNIT_PRICE = 100_000_000;
+
 const shortText = z.string().max(250);
 const longText = z.string().max(10000);
 const date = z.iso.date();
@@ -41,7 +43,7 @@ export const itemSchema = z.object({
   description: longText,
   quantity: z.number().positive().max(10000),
   unit: z.string().max(30),
-  unitPrice: z.number().min(0).max(1000000),
+  unitPrice: z.number().min(0).max(MAX_UNIT_PRICE),
   discount: z.number().min(0).max(100),
   tax: z.number().min(0).max(100),
 });
