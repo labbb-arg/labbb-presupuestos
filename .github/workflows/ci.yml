@@ -10,36 +10,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - name: Audit production dependencies
-        run: npm audit --omit=dev --json
-        continue-on-error: true
+        run: pnpm audit --prod --audit-level moderate
       - name: Audit all dependencies
-        run: npm audit --json
-        continue-on-error: true
-      - name: Evaluate dependency resolution using pnpm
-        run: |
-          rm -rf node_modules
-          npm pkg set 'dependencies.react-router-dom=7.18.5' 'dependencies.zod=4.6.6' 'devDependencies.vitest=4.1.12'
-          npm exec --yes --package=pnpm@10.30.0 -- pnpm install --ignore-scripts --no-frozen-lockfile
-          npm exec --yes --package=pnpm@10.30.0 -- pnpm audit --prod --json || true
-          npm exec --yes --package=pnpm@10.30.0 -- pnpm audit --json || true
-      - name: Record candidate lockfile for review
-        run: |
-          node -e "const fs=require('node:fs'); for(const p of ['package.json','pnpm-lock.yaml']) {const b=fs.readFileSync(p).toString('base64'); for(let i=0;i<b.length;i+=2048) console.log('LABBB_LOCK '+p+' '+i+' '+b.slice(i,i+2048));}"
-      - name: Preserve candidate dependency files
-        uses: actions/upload-artifact@v4
-        with:
-          name: candidate-pnpm-dependencies
-          path: |
-            package.json
-            pnpm-lock.yaml
-          retention-days: 7
-      - run: npm test
-      - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+        run: pnpm audit --audit-level high
+      - run: pnpm test
+      - run: pnpm run build
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm run test:e2e
