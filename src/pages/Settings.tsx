@@ -165,7 +165,7 @@ function SettingsForm({ onImported }: { onImported: () => void }) {
                 </h2>
               </div>
               <div className="form-grid cols-2">
-                <Field label="Default currency" hint="USD, EUR, GBP, CNY, or a custom code.">
+                <Field label="Default currency" hint="ARS, USD, EUR, GBP, CNY, or a custom code.">
                   <input
                     required
                     maxLength={8}
@@ -177,7 +177,7 @@ function SettingsForm({ onImported }: { onImported: () => void }) {
                     }
                   />
                   <datalist id="default-currencies">
-                    {['USD', 'EUR', 'GBP', 'CNY'].map((c) => (
+                    {['ARS', 'USD', 'EUR', 'GBP', 'CNY'].map((c) => (
                       <option key={c}>{c}</option>
                     ))}
                   </datalist>
