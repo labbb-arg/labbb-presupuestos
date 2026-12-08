@@ -28,6 +28,9 @@ jobs:
           npm exec --yes --package=pnpm@10.30.0 -- pnpm install --ignore-scripts --no-frozen-lockfile
           npm exec --yes --package=pnpm@10.30.0 -- pnpm audit --prod --json || true
           npm exec --yes --package=pnpm@10.30.0 -- pnpm audit --json || true
+      - name: Record candidate lockfile for review
+        run: |
+          node -e "const fs=require('node:fs'); for(const p of ['package.json','pnpm-lock.yaml']) {const b=fs.readFileSync(p).toString('base64'); for(let i=0;i<b.length;i+=2048) console.log('LABBB_LOCK '+p+' '+i+' '+b.slice(i,i+2048));}"
       - name: Preserve candidate dependency files
         uses: actions/upload-artifact@v4
         with:
