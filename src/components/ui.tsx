@@ -34,11 +34,13 @@ export function PageHeader({
     </header>
   );
 }
+export const statusLabels: Record<Status, string> = { Draft: 'Borrador', Sent: 'Enviado', Accepted: 'Aceptado', Rejected: 'Rechazado', Expired: 'Vencido' };
+
 export function StatusBadge({ status }: { status: Status }) {
   return (
     <span className={`status status-${status.toLowerCase()}`}>
       <span />
-      {status}
+      {statusLabels[status]}
     </span>
   );
 }
