@@ -16,8 +16,8 @@ test('complete quotation lifecycle: calculate, save, reload, edit, duplicate, se
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Create New Quotation' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Inicio', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Crear presupuesto' }).first().click();
   await page.getByLabel('Customer name *', { exact: true }).fill('Example Customer');
   await page.getByLabel('Customer email', { exact: true }).fill('customer@example.com');
   await page.getByLabel('Item 1 name', { exact: true }).fill('Example Item');
@@ -49,7 +49,7 @@ test('complete quotation lifecycle: calculate, save, reload, edit, duplicate, se
   await expect(page.getByLabel('Status', { exact: true })).toHaveValue('Draft');
   await page.getByLabel('Customer name *', { exact: true }).fill('Example Customer Two');
   await page.getByRole('button', { name: 'Save & preview', exact: true }).first().click();
-  await page.getByRole('navigation').getByRole('link', { name: 'Quotations', exact: true }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Presupuestos', exact: true }).click();
   await expect(page.locator('tbody tr')).toHaveCount(2);
   await page.getByLabel('Search quotations', { exact: true }).fill('Customer Two');
   await expect(page.locator('tbody tr')).toHaveCount(1);
@@ -154,7 +154,7 @@ test('mobile creation stays within viewport and navigation remains usable', asyn
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await page.screenshot({ path: testInfo.outputPath('mobile-dashboard.png'), fullPage: true });
-  await page.getByRole('link', { name: 'Create New Quotation' }).first().click();
+  await page.getByRole('link', { name: 'Crear presupuesto' }).first().click();
   await page.getByLabel('Customer name *', { exact: true }).fill('Example Customer');
   await page.getByLabel('Item 1 name', { exact: true }).fill('Example Item');
   await page.getByLabel('Item 1 unit price', { exact: true }).fill('20');
@@ -197,10 +197,10 @@ test('production app can reload and create a quotation offline after first load'
     if (!registration.active) throw new Error('Offline worker is not active');
   });
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inicio', exact: true })).toBeVisible();
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inicio', exact: true })).toBeVisible();
   await createQuote(page, 'Example Offline Customer');
   await page.reload();
   await expect(page.getByRole('article')).toContainText('Example Offline Customer');
