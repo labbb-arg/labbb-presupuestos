@@ -21,15 +21,22 @@ jobs:
       - name: Audit all dependencies
         run: npm audit --json
         continue-on-error: true
-      - name: Evaluate targeted dependency upgrades
+      - name: Evaluate clean dependency resolution
         run: |
-          npm install --package-lock-only --ignore-scripts --save-exact react-router-dom@7.18.5 zod@4.6.6
-          npm install --package-lock-only --ignore-scripts --save-dev --save-exact vitest@4.1.12
-          npm update --package-lock-only --ignore-scripts vite cross-spawn fast-uri serialize-javascript terser
+          rm -rf node_modules package-lock.json
+          npm pkg set 'dependencies.react-router-dom=7.18.5' 'dependencies.zod=4.6.6' 'devDependencies.vitest=4.1.12'
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           npm ci
           npm audit --omit=dev --json || true
           npm audit --json || true
-          node -e "const fs=require('node:fs'); for(const p of ['package.json','package-lock.json']) console.log(p+' BASE64 '+fs.readFileSync(p).toString('base64'))"
+      - name: Preserve candidate dependency files
+        uses: actions/upload-artifact@v4
+        with:
+          name: candidate-dependencies
+          path: |
+            package.json
+            package-lock.json
+          retention-days: 7
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
