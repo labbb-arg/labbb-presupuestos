@@ -21,22 +21,20 @@ jobs:
       - name: Audit all dependencies
         run: npm audit --json
         continue-on-error: true
-      - name: Evaluate clean dependency resolution
+      - name: Evaluate dependency resolution using pnpm
         run: |
-          rm -rf node_modules package-lock.json
+          rm -rf node_modules
           npm pkg set 'dependencies.react-router-dom=7.18.5' 'dependencies.zod=4.6.6' 'devDependencies.vitest=4.1.12'
-          npm --version
-          npx --yes npm@10.9.4 install --package-lock-only --ignore-scripts --no-audit --no-fund
-          npm ci
-          npm audit --omit=dev --json || true
-          npm audit --json || true
+          npm exec --yes --package=pnpm@10.30.0 -- pnpm install --ignore-scripts --no-frozen-lockfile
+          npm exec --yes --package=pnpm@10.30.0 -- pnpm audit --prod --json || true
+          npm exec --yes --package=pnpm@10.30.0 -- pnpm audit --json || true
       - name: Preserve candidate dependency files
         uses: actions/upload-artifact@v4
         with:
-          name: candidate-dependencies
+          name: candidate-pnpm-dependencies
           path: |
             package.json
-            package-lock.json
+            pnpm-lock.yaml
           retention-days: 7
       - run: npm test
       - run: npm run build
