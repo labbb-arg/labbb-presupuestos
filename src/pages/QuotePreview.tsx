@@ -3,6 +3,7 @@ import { Copy, Pencil, Printer } from 'lucide-react';
 import { useStore } from '../store';
 import { statuses, type Quotation } from '../types';
 import { PageHeader, StatusBadge, statusLabels } from '../components/ui';
+import { QuoteShare } from '../components/QuoteShare';
 import { PaymentTracker } from '../components/PaymentTracker';
 import { QuoteDocument } from '../components/QuoteDocument';
 import { effectiveStatus } from '../lib/quotations';
@@ -60,6 +61,7 @@ export function QuotePreview() {
             <Pencil size={17} />
             Editar presupuesto
           </Link>
+          <QuoteShare key={quote.id} quote={quote} />
           <button className="btn btn-primary" onClick={print}>
             <Printer size={18} />
             Imprimir o guardar PDF
