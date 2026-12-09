@@ -236,7 +236,14 @@ function EditorForm({ initial, isNew }: { initial: Quotation; isNew: boolean }) 
               <h2>Resumen del presupuesto</h2>
               <span className="currency-tag">{quote.currency || 'ARS'}</span>
             </div>
-            <Totals items={quote.items} currency={quote.currency || 'ARS'} />
+            <Field label="Seña solicitada (%)" hint="Opcional. No registra un pago recibido.">
+              <input type="number" min="0" max="100" step="0.01"
+                value={quote.advancePercent ?? ''}
+                placeholder="0"
+                onChange={(e) => update({ advancePercent: e.target.value === '' ? undefined : Number(e.target.value) })}
+              />
+            </Field>
+            <Totals items={quote.items} currency={quote.currency || 'ARS'} advancePercent={quote.advancePercent} />
             <div className="summary-footnote">
               Los totales se actualizan mientras editás. Cada importe se redondea según la precisión de la moneda.
             </div>
