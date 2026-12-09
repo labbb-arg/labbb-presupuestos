@@ -28,6 +28,19 @@ jobs:
         run: pnpm test
       - name: Build
         run: pnpm run build
+      - name: Inspect bundled font and license files
+        run: |
+          find -L node_modules/pdfmake -maxdepth 4 -type f \( -iname '*license*' -o -iname '*notice*' -o -iname '*roboto*' \) | head -80
+          cat node_modules/pdfmake/LICENSE
+      - name: Generate real PDF smoke test
+        run: node experiments/pdf-smoke.mjs
+      - name: Preserve sample PDF
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdf-smoke-sample
+          path: experiments/sample.pdf
+          retention-days: 7
       - name: Preserve candidate manifest and lock
         if: always()
         uses: actions/upload-artifact@v4
