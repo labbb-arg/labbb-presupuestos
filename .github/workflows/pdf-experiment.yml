@@ -14,8 +14,6 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - name: Resolve exact candidate
-        run: pnpm add --save-exact --ignore-scripts pdfmake@0.3.16
       - name: Verify frozen install
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Dependency licenses
