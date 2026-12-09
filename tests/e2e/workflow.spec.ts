@@ -278,3 +278,30 @@ test('WhatsApp sharing previews editable text without sending or changing status
   await dialog.getByRole('button', { name: 'Cerrar ventana', exact: true }).click();
   await expect(page.getByLabel('Estado del presupuesto', { exact: true })).toHaveValue('Draft');
 });
+
+test('long quotation prints across multiple A4 pages with private payments hidden', async ({ page }) => {
+  await createQuote(page);
+  await page.getByRole('link', { name: 'Editar presupuesto', exact: true }).click();
+  await page.getByLabel('Ítem 1 nombre', { exact: true }).fill('FIRST_ITEM');
+  await page.getByLabel('Ítem 1 descripción', { exact: true }).fill('Detalle extenso. '.repeat(480));
+  for (let i = 2; i <= 18; i++) {
+    await page.getByRole('button', { name: 'Agregar ítem', exact: true }).click();
+    await page.getByLabel(`Ítem ${i} nombre`, { exact: true }).fill(i === 18 ? 'LAST_ITEM' : `Servicio ${i}`);
+    await page.getByLabel(`Ítem ${i} descripción`, { exact: true }).fill('Detalle del servicio. '.repeat(18));
+  }
+  await page.getByRole('button', { name: 'Guardar y previsualizar', exact: true }).first().click();
+  await page.getByLabel('Importe recibido', { exact: true }).fill('10');
+  await page.getByLabel('Nota del cobro (opcional)', { exact: true }).fill('PRIVATE_PRINT_RECORD');
+  await page.getByRole('button', { name: 'Registrar pago', exact: true }).click();
+  for (const name of ['Clásica', 'Moderna']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.getByRole('article')).toContainText('FIRST_ITEM');
+    await expect(page.getByRole('article')).toContainText('LAST_ITEM');
+    await expect(page.getByRole('region', { name: 'Seguimiento de cobros' })).toBeHidden();
+    const pdf = await page.pdf({ format: 'A4', preferCSSPageSize: true, printBackground: true });
+    const pageObjects = pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) ?? [];
+    expect(pageObjects.length).toBeGreaterThan(1);
+    await page.emulateMedia({ media: 'screen' });
+  }
+});
