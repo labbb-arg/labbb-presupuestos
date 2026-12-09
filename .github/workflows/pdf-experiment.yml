@@ -34,13 +34,38 @@ jobs:
           cat node_modules/pdfmake/LICENSE
       - name: Generate real PDF smoke test
         run: node experiments/pdf-smoke.mjs
+      - name: Check extracted PDF content
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y poppler-utils
+          pdfinfo experiments/sample.pdf
+          pdftotext -layout experiments/sample.pdf experiments/sample.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          text = Path('experiments/sample.txt').read_text()
+          for token in ['Ñandú', 'Servicio 1:', 'Servicio 100:', '150.000,00', '45.000,00', '105.000,00', 'No válido como factura']:
+              assert token in text, f'Missing PDF text: {token}'
+          assert text.count('Concepto') > 1, 'Repeated table header missing'
+          print('PDF text extraction checks passed')
+          PY
       - name: Preserve sample PDF
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: pdf-smoke-sample
-          path: experiments/sample.pdf
+          path: |
+            experiments/sample.pdf
+            experiments/sample.txt
           retention-days: 7
+      - name: Record resolved package files for reviewed integration
+        if: success()
+        run: |
+          echo '---PACKAGE_JSON_START---'
+          cat package.json
+          echo '---PACKAGE_JSON_END---'
+          echo '---LOCKFILE_START---'
+          cat pnpm-lock.yaml
+          echo '---LOCKFILE_END---'
       - name: Preserve candidate manifest and lock
         if: always()
         uses: actions/upload-artifact@v4
