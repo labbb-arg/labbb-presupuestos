@@ -260,3 +260,21 @@ test('manual payments persist, stay out of print, lock currency and are not dupl
   await expect(page.getByTestId('received-total')).toContainText('0,00');
   await expect(page.getByText('Todavía no registraste cobros.')).toBeVisible();
 });
+
+test('WhatsApp sharing previews editable text without sending or changing status', async ({ page }) => {
+  await createQuote(page);
+  await page.getByLabel('Importe recibido', { exact: true }).fill('30');
+  await page.getByLabel('Nota del cobro (opcional)', { exact: true }).fill('PRIVATE_PAYMENT');
+  await page.getByRole('button', { name: 'Registrar pago', exact: true }).click();
+  await page.getByRole('button', { name: 'Compartir por WhatsApp', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Compartir presupuesto' });
+  const field = dialog.getByLabel('Mensaje para el cliente', { exact: true });
+  await expect(field).toHaveValue(/100,00/);
+  await expect(field).not.toHaveValue(/PRIVATE_PAYMENT/);
+  await field.fill('Mensaje de prueba & seña');
+  const link = dialog.getByRole('link', { name: 'Abrir WhatsApp', exact: true });
+  const href = await link.getAttribute('href');
+  expect(new URL(href!).searchParams.get('text')).toBe('Mensaje de prueba & seña');
+  await dialog.getByRole('button', { name: 'Cerrar ventana', exact: true }).click();
+  await expect(page.getByLabel('Estado del presupuesto', { exact: true })).toHaveValue('Draft');
+});
