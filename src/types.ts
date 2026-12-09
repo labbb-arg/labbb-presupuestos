@@ -63,6 +63,7 @@ export const quotationSchema = z
     }),
     items: z.array(itemSchema).min(1).max(500),
     advancePercent: z.number().min(0).max(100).optional(),
+    receivedPayments: z.array(z.object({ id: z.string().uuid(), amount: z.number().positive().max(1e15), date, note: z.string().max(250) })).max(500).optional(),
     business: businessSchema,
     notes: longText,
     terms: longText,
@@ -72,6 +73,7 @@ export const quotationSchema = z
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
   })
+  .refine((q) => new Set((q.receivedPayments ?? []).map(p => p.id)).size === (q.receivedPayments ?? []).length, { message: 'Hay pagos duplicados.' })
   .refine((q) => q.validUntil >= q.date, {
     path: ['validUntil'],
     message: 'La fecha de vencimiento debe ser igual o posterior a la fecha de emisión.',
