@@ -21,10 +21,10 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
   render() {
     return this.state.failed ? (
       <div className="fatal-error">
-        <h1>Something went wrong</h1>
-        <p>Your saved data has not been removed. Reload the page to try again.</p>
+        <h1>Ocurrió un problema</h1>
+        <p>Intentá recargar la página. No borres los datos del navegador sin un respaldo.</p>
         <button className="btn" onClick={() => location.reload()}>
-          Reload page
+          Recargar página
         </button>
       </div>
     ) : (
@@ -46,9 +46,9 @@ const router = createHashRouter([
         path: '*',
         element: (
           <div className="empty-state">
-            <h1>Page not found</h1>
+            <h1>Página no encontrada</h1>
             <Link to="/" className="btn">
-              Back to dashboard
+              Volver al inicio
             </Link>
           </div>
         ),

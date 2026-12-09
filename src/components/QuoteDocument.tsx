@@ -9,17 +9,17 @@ export function QuoteDocument({ quote }: { quote: Quotation }) {
   return (
     <article
       className={`quote-document template-${quote.template}`}
-      aria-label="Quotation document"
+      aria-label="Documento del presupuesto"
     >
       <header className="document-header">
         <div className="document-business">
           {business.logo && (
-            <img className="business-logo" src={business.logo} alt="Business logo" />
+            <img className="business-logo" src={business.logo} alt="Logo del negocio" />
           )}
-          <h2>{business.name || 'Your Business Name'}</h2>
+          <h2>{business.name || 'Nombre de tu negocio'}</h2>
           <div className="address-text">{business.address}</div>
           <p>
-            {business.email || 'hello@example.com'}
+            {business.email}
             {business.phone && (
               <>
                 <br />
@@ -35,18 +35,13 @@ export function QuoteDocument({ quote }: { quote: Quotation }) {
           </p>
         </div>
         <div className="document-title">
-          <span>QUOTATION</span>
+          <span>PRESUPUESTO</span>
           <strong>{quote.number}</strong>
-          <p>
-            Prepared with care.
-            <br />
-            Ready for your consideration.
-          </p>
         </div>
       </header>
       <section className="document-meta">
         <div>
-          <h3>PREPARED FOR</h3>
+          <h3>PREPARADO PARA</h3>
           <strong>{quote.customer.name}</strong>
           {quote.customer.contact && <p>{quote.customer.contact}</p>}
           <p>{quote.customer.email}</p>
@@ -54,15 +49,15 @@ export function QuoteDocument({ quote }: { quote: Quotation }) {
         </div>
         <dl>
           <div>
-            <dt>Quote date</dt>
+            <dt>Fecha de emisión</dt>
             <dd>{displayDate(quote.date)}</dd>
           </div>
           <div>
-            <dt>Valid until</dt>
+            <dt>Válido hasta</dt>
             <dd>{displayDate(quote.validUntil)}</dd>
           </div>
           <div>
-            <dt>Currency</dt>
+            <dt>Moneda</dt>
             <dd>{quote.currency}</dd>
           </div>
         </dl>
@@ -78,11 +73,11 @@ export function QuoteDocument({ quote }: { quote: Quotation }) {
         </colgroup>
         <thead>
           <tr>
-            <th>Item / Description</th>
-            <th>Qty / Unit</th>
-            <th className="numeric">Unit price</th>
-            <th className="numeric">Disc.</th>
-            <th className="numeric">Tax</th>
+            <th>Ítem / Descripción</th>
+            <th>Cant. / Unidad</th>
+            <th className="numeric">Precio unitario</th>
+            <th className="numeric">Desc.</th>
+            <th className="numeric">Impuesto</th>
             <th className="numeric">Total</th>
           </tr>
         </thead>
@@ -94,12 +89,12 @@ export function QuoteDocument({ quote }: { quote: Quotation }) {
                 <div className="item-description">{item.description}</div>
               </td>
               <td>
-                {item.quantity}
+                {item.quantity.toLocaleString('es-AR', { maximumFractionDigits: 3 })}
                 <small>{item.unit}</small>
               </td>
               <td className="numeric">{money(item.unitPrice, quote.currency, true)}</td>
-              <td className="numeric">{item.discount}%</td>
-              <td className="numeric">{item.tax}%</td>
+              <td className="numeric">{item.discount.toLocaleString('es-AR', { maximumFractionDigits: 2 })}%</td>
+              <td className="numeric">{item.tax.toLocaleString('es-AR', { maximumFractionDigits: 2 })}%</td>
               <td className="numeric">
                 <strong>{money(totals.lines[index].total, quote.currency)}</strong>
               </td>
@@ -108,15 +103,15 @@ export function QuoteDocument({ quote }: { quote: Quotation }) {
         </tbody>
       </table>
       <div className="document-total">
-        <Totals items={quote.items} currency={quote.currency} />
+        <Totals items={quote.items} currency={quote.currency} advancePercent={quote.advancePercent} />
       </div>
       <section className="document-terms">
         {(
           [
-            { key: 'notes', label: 'Notes' },
-            { key: 'paymentTerms', label: 'Payment terms' },
-            { key: 'deliveryTerms', label: 'Delivery / service terms' },
-            { key: 'terms', label: 'Terms & conditions' },
+            { key: 'notes', label: 'Notas' },
+            { key: 'paymentTerms', label: 'Condiciones de pago' },
+            { key: 'deliveryTerms', label: 'Condiciones de entrega o servicio' },
+            { key: 'terms', label: 'Términos y condiciones' },
           ] as const
         ).map(
           (f) =>
@@ -131,16 +126,16 @@ export function QuoteDocument({ quote }: { quote: Quotation }) {
       <div className="signature-grid">
         <div>
           <span />
-          Authorized signature
+          Firma autorizada
         </div>
         <div>
           <span />
-          Customer acceptance / Date
+          Aceptación del cliente / Fecha
         </div>
       </div>
       <footer className="document-footer">
-        <span>{business.name || 'Your Business Name'}</span>
-        <span>{quote.number}</span>
+        <span>{business.name || 'Nombre de tu negocio'}</span>
+        <span>{quote.number} · No válido como factura</span>
       </footer>
     </article>
   );

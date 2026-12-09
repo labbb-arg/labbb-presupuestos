@@ -21,7 +21,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return {
         data: structuredClone(defaultData),
         error:
-          'Saved data could not be read. Your original data has been preserved. Export it for recovery or import a valid backup in Settings.',
+          'No se pudieron leer los datos guardados. No se sobrescribieron los datos originales. Exportalos para intentar recuperarlos o importá un respaldo válido desde Configuración.',
       };
     }
   });
@@ -37,14 +37,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const changed = (event: StorageEvent) => {
       if (event.key === STORAGE_KEY || event.key === null)
-        notify('Data changed in another tab. Reload this page before saving.');
+        notify('Los datos cambiaron en otra pestaña. Recargá esta página antes de guardar.');
     };
     window.addEventListener('storage', changed);
     return () => window.removeEventListener('storage', changed);
   }, []);
   function commit(next: Database, recovery = false) {
     if (storageError && !recovery) {
-      notify('Resolve the saved data issue in Settings first.');
+      notify('Primero resolvé el problema de datos guardados desde Configuración.');
       return false;
     }
     try {
@@ -52,7 +52,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setStorageError('');
       return true;
     } catch (error) {
-      notify(error instanceof Error ? error.message : 'Could not save changes.');
+      notify(error instanceof Error ? error.message : 'No se pudieron guardar los cambios.');
       return false;
     }
   }
@@ -65,6 +65,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       id: crypto.randomUUID(),
       number: nextNumber(data),
       status: 'Draft',
+      receivedPayments: undefined,
       date: today(),
       validUntil: inDays(30),
       createdAt: new Date().toISOString(),
@@ -72,7 +73,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
     copy.items = copy.items.map((item) => ({ ...item, id: crypto.randomUUID() }));
     if (saveQuote(copy)) {
-      notify('Quotation duplicated as a new draft.');
+      notify('Presupuesto duplicado como nuevo borrador.');
       return copy.id;
     }
   }

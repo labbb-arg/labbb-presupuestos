@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, Search, SlidersHorizontal } from 'lucide-react';
 import { useStore } from '../store';
-import { EmptyState, PageHeader } from '../components/ui';
+import { EmptyState, PageHeader, statusLabels } from '../components/ui';
 import { QuoteTable } from '../components/QuoteTable';
 import { statuses } from '../types';
 import { effectiveStatus } from '../lib/quotations';
@@ -40,13 +40,13 @@ export function Quotations() {
   return (
     <>
       <PageHeader
-        eyebrow="KEEP BUSINESS MOVING"
-        title="Quotations"
-        description="Find, refine, and follow up on your quotations."
+        eyebrow="GESTIONÁ TUS PRESUPUESTOS"
+        title="Presupuestos"
+        description="Buscá, editá y hacé el seguimiento de tus presupuestos."
       >
         <Link className="btn btn-primary" to="/quotations/new">
           <Plus size={18} />
-          Create New Quotation
+          Crear presupuesto
         </Link>
       </PageHeader>
       <section className="panel">
@@ -54,34 +54,34 @@ export function Quotations() {
           <label className="search-field">
             <Search size={18} />
             <input
-              aria-label="Search quotations"
+              aria-label="Buscar presupuestos"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search number or customer…"
+              placeholder="Buscar por número o cliente…"
             />
           </label>
           <div className="list-filters">
             <SlidersHorizontal size={17} />
             <select
-              aria-label="Filter by status"
+              aria-label="Filtrar por estado"
               value={status}
               onChange={(e) => setStatus(e.target.value)}
             >
-              <option>All statuses</option>
+              <option value="All statuses">Todos los estados</option>
               {statuses.map((s) => (
-                <option key={s}>{s}</option>
+                <option key={s} value={s}>{statusLabels[s]}</option>
               ))}
             </select>
             <select
-              aria-label="Sort quotations"
+              aria-label="Ordenar presupuestos"
               value={sort}
               onChange={(e) => setSort(e.target.value)}
             >
-              <option value="updated">Recently updated</option>
-              <option value="date">Date: newest first</option>
-              <option value="number">Quote number</option>
-              <option value="customer">Customer: A–Z</option>
-              <option value="amount">Amount: high to low (by currency)</option>
+              <option value="updated">Actualizados recientemente</option>
+              <option value="date">Fecha: más recientes primero</option>
+              <option value="number">Número de presupuesto</option>
+              <option value="customer">Cliente: A–Z</option>
+              <option value="amount">Importe: de mayor a menor (por moneda)</option>
             </select>
           </div>
         </div>
@@ -91,7 +91,7 @@ export function Quotations() {
           <EmptyState filtered={data.quotations.length > 0} />
         )}
         <div className="table-footer">
-          {filtered.length} of {data.quotations.length} quotations
+          {filtered.length} de {data.quotations.length} presupuestos
         </div>
       </section>
     </>

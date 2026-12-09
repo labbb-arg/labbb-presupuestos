@@ -10,7 +10,7 @@ export function inDays(days: number) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 export function displayDate(value: string) {
-  return new Date(`${value}T12:00:00`).toLocaleDateString('en-GB', {
+  return new Date(`${value}T12:00:00`).toLocaleDateString('es-AR', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -33,7 +33,7 @@ export function newItem(tax = 0): Item {
     name: '',
     description: '',
     quantity: 1,
-    unit: 'unit',
+    unit: 'unidad',
     unitPrice: 0,
     discount: 0,
     tax,

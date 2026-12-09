@@ -23,13 +23,13 @@ export function QuoteTable({
         <table className="quote-table">
           <thead>
             <tr>
-              <th>Quote No.</th>
-              <th>Customer</th>
-              <th>Date</th>
-              {!compact && <th>Valid Until</th>}
-              <th className="numeric">Amount</th>
-              <th>Status</th>
-              <th className="actions-heading">Actions</th>
+              <th>N.º de presupuesto</th>
+              <th>Cliente</th>
+              <th>Fecha</th>
+              {!compact && <th>Válido hasta</th>}
+              <th className="numeric">Importe</th>
+              <th>Estado</th>
+              <th className="actions-heading">Acciones</th>
             </tr>
           </thead>
           <tbody>
@@ -57,8 +57,8 @@ export function QuoteTable({
                     <Link
                       className="icon-button"
                       to={`/quotations/${q.id}`}
-                      aria-label={`View ${q.number}`}
-                      title="View"
+                      aria-label={`Ver ${q.number}`}
+                      title="Ver"
                     >
                       <Eye size={17} />
                     </Link>
@@ -67,15 +67,15 @@ export function QuoteTable({
                         <Link
                           className="icon-button"
                           to={`/quotations/${q.id}/edit`}
-                          aria-label={`Edit ${q.number}`}
-                          title="Edit"
+                          aria-label={`Editar ${q.number}`}
+                          title="Editar"
                         >
                           <Pencil size={17} />
                         </Link>
                         <button
                           className="icon-button"
-                          aria-label={`Duplicate ${q.number}`}
-                          title="Duplicate"
+                          aria-label={`Duplicar ${q.number}`}
+                          title="Duplicar"
                           onClick={() => {
                             const id = duplicate(q);
                             if (id) navigate(`/quotations/${id}/edit`);
@@ -85,8 +85,8 @@ export function QuoteTable({
                         </button>
                         <button
                           className="icon-button danger"
-                          aria-label={`Delete ${q.number}`}
-                          title="Delete"
+                          aria-label={`Eliminar ${q.number}`}
+                          title="Eliminar"
                           onClick={() => setDeleting(q)}
                         >
                           <Trash2 size={17} />
@@ -101,14 +101,13 @@ export function QuoteTable({
         </table>
       </div>
       {deleting && (
-        <Modal title="Delete quotation?" onClose={() => setDeleting(null)}>
+        <Modal title="¿Eliminar presupuesto?" onClose={() => setDeleting(null)}>
           <p>
-            <strong>{deleting.number}</strong> will be removed from this browser. Export a backup
-            first if you need to keep a copy.
+            <strong>{deleting.number}</strong> se eliminará de este navegador. Exportá un respaldo antes si necesitás conservar una copia.
           </p>
           <div className="modal-actions">
             <button className="btn" onClick={() => setDeleting(null)}>
-              Cancel
+              Cancelar
             </button>
             <button
               className="btn btn-danger"
@@ -119,12 +118,12 @@ export function QuoteTable({
                     quotations: data.quotations.filter((q) => q.id !== deleting.id),
                   })
                 ) {
-                  notify('Quotation deleted.');
+                  notify('Presupuesto eliminado.');
                   setDeleting(null);
                 }
               }}
             >
-              Delete quotation
+              Eliminar presupuesto
             </button>
           </div>
         </Modal>

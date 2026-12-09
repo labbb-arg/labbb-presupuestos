@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { calculate, fractionDigits, money } from '../src/lib/calculations';
+import { calculate, calculateAdvance, calculateReceived, fractionDigits, money } from '../src/lib/calculations';
 import {
   newItem,
   newQuotation,
@@ -9,7 +9,8 @@ import {
   effectiveStatus,
 } from '../src/lib/quotations';
 import { defaultData, parseBackup, readData, saveData, STORAGE_KEY } from '../src/lib/storage';
-import { quotationSchema } from '../src/types';
+import { MAX_UNIT_PRICE, quotationSchema } from '../src/types';
+import { quotationMessage, whatsappUrl } from '../src/lib/sharing';
 
 const line = () => ({
   ...newItem(),
@@ -26,6 +27,17 @@ const quote = () => ({
 });
 
 describe('quotation calculations', () => {
+  it('defaults to ARS and formats Argentine currency', () => {
+    expect(defaultData.preferences.currency).toBe('ARS');
+    expect(money(1234.56, 'ARS')).toContain('1.234,56');
+  });
+  it('accepts large prices and rejects prices above the shared limit', () => {
+    const q = quote();
+    const item = { ...line(), quantity: 2, unitPrice: MAX_UNIT_PRICE, discount: 10, tax: 0 };
+    expect(quotationSchema.safeParse({ ...q, items: [item] }).success).toBe(true);
+    expect(calculate([item], 'ARS').total).toBe(180_000_000);
+    expect(quotationSchema.safeParse({ ...q, items: [{ ...item, unitPrice: MAX_UNIT_PRICE + 1 }] }).success).toBe(false);
+  });
   it('rounds each line half up and taxes the discounted amount', () => {
     expect(calculate([line()])).toMatchObject({
       subtotal: 59.97,
@@ -83,15 +95,15 @@ describe('numbers, statuses, and backup validation', () => {
   it('round-trips backups and rejects unsupported versions and duplicates', () => {
     const data = withSavedQuotation(structuredClone(defaultData), quote());
     expect(parseBackup(JSON.stringify(data))).toEqual(data);
-    expect(() => parseBackup(JSON.stringify({ ...data, version: 2 }))).toThrow('Invalid backup');
+    expect(() => parseBackup(JSON.stringify({ ...data, version: 2 }))).toThrow('Respaldo inválido');
     expect(() =>
       parseBackup(
         JSON.stringify({ ...data, quotations: [data.quotations[0], data.quotations[0]] }),
       ),
-    ).toThrow('Duplicate');
+    ).toThrow('Respaldo inválido');
   });
   it('rejects external logos and malformed JSON without changing data', () => {
-    expect(() => parseBackup('{broken')).toThrow();
+    expect(() => parseBackup('{broken')).toThrow('el archivo no contiene JSON válido');
     expect(() =>
       parseBackup(
         JSON.stringify({
@@ -99,7 +111,7 @@ describe('numbers, statuses, and backup validation', () => {
           business: { ...defaultData.business, logo: 'https://example.com/logo.png' },
         }),
       ),
-    ).toThrow('Invalid backup');
+    ).toThrow('Respaldo inválido');
   });
 });
 describe('storage failure handling', () => {
@@ -116,7 +128,7 @@ describe('storage failure handling', () => {
   it('persists quotes and rejects stale writes from another tab', () => {
     saveData(withSavedQuotation(readData(), quote()), 0);
     expect(readData().quotations).toHaveLength(1);
-    expect(() => saveData(structuredClone(defaultData), 0)).toThrow('another tab');
+    expect(() => saveData(structuredClone(defaultData), 0)).toThrow('otra pestaña');
   });
   it('does not overwrite corrupt stored data', () => {
     localStorage.setItem(STORAGE_KEY, 'original broken data');
@@ -128,6 +140,61 @@ describe('storage failure handling', () => {
     localStorage.setItem = () => {
       throw new Error('quota');
     };
-    expect(() => saveData(structuredClone(defaultData), 0)).toThrow('storage is full');
+    expect(() => saveData(structuredClone(defaultData), 0)).toThrow('almacenamiento está lleno');
+  });
+});
+
+describe('requested advances', () => {
+  it('calculates the advance after discounts and tax, rounding to currency precision', () => {
+    expect(calculateAdvance([line()], 'ARS', 30)).toEqual({ advance: 19.43, balance: 45.33 });
+  });
+  it('supports zero and full advance and currencies without cents', () => {
+    expect(calculateAdvance([line()], 'ARS', 0)).toEqual({ advance: 0, balance: 64.76 });
+    expect(calculateAdvance([line()], 'ARS', 100)).toEqual({ advance: 64.76, balance: 0 });
+    expect(calculateAdvance([{ ...line(), quantity: 1, unitPrice: 101, discount: 0, tax: 0 }], 'JPY', 50)).toEqual({ advance: 51, balance: 50 });
+  });
+  it('rejects invalid percentages and accepts legacy backups', () => {
+    for (const percent of [-1, 101, NaN, Infinity]) {
+      expect(() => calculateAdvance([line()], 'ARS', percent)).toThrow();
+      expect(quotationSchema.safeParse({ ...quote(), advancePercent: percent }).success).toBe(false);
+    }
+    const old = withSavedQuotation(structuredClone(defaultData), quote());
+    expect(parseBackup(JSON.stringify(old))).toEqual(old);
+    const updated = withSavedQuotation(structuredClone(defaultData), { ...quote(), advancePercent: 30 });
+    expect(parseBackup(JSON.stringify(updated))).toEqual(updated);
+  });
+});
+
+describe('received payments', () => {
+  it('separates received amounts, pending balances and excess', () => {
+    expect(calculateReceived([line()], 'ARS', [{ amount: 10.1 }, { amount: 20.2 }])).toEqual({ received: 30.3, pending: 34.46, excess: 0 });
+    expect(calculateReceived([line()], 'ARS', [{ amount: 64.76 }])).toEqual({ received: 64.76, pending: 0, excess: 0 });
+    expect(calculateReceived([line()], 'ARS', [{ amount: 70 }])).toEqual({ received: 70, pending: 0, excess: 5.24 });
+  });
+  it('preserves payment records in backups and rejects duplicate or nonpositive payments', () => {
+    const payment = { id: crypto.randomUUID(), amount: 30, date: today(), note: 'Seña' };
+    const q = { ...quote(), receivedPayments: [payment] };
+    const data = withSavedQuotation(structuredClone(defaultData), q);
+    expect(parseBackup(JSON.stringify(data))).toEqual(data);
+    expect(quotationSchema.safeParse({ ...q, receivedPayments: [payment, payment] }).success).toBe(false);
+    expect(quotationSchema.safeParse({ ...q, receivedPayments: [{ ...payment, amount: 0 }] }).success).toBe(false);
+  });
+});
+
+describe('customer-facing sharing', () => {
+  it('includes total and requested advance but excludes private fields', () => {
+    const q = { ...quote(), advancePercent: 30, receivedPayments: [{ id: crypto.randomUUID(), amount: 50, date: today(), note: 'PRIVATE_PAYMENT' }] };
+    const message = quotationMessage(q);
+    expect(message).toContain('64,76');
+    expect(message).toContain('19,43');
+    expect(message).toContain('45,33');
+    expect(message).not.toContain('PRIVATE_PAYMENT');
+    expect(message).not.toContain(q.customer.email);
+  });
+  it('encodes user text in a fixed HTTPS WhatsApp destination', () => {
+    const message = 'Seña & saldo? #1\n$100';
+    const url = new URL(whatsappUrl(message));
+    expect(url.origin).toBe('https://wa.me');
+    expect(url.searchParams.get('text')).toBe(message);
   });
 });

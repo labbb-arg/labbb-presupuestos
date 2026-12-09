@@ -4,7 +4,7 @@ import { Save, Eye, FileText } from 'lucide-react';
 import { useStore } from '../store';
 import { quotationSchema, statuses, type Quotation } from '../types';
 import { newQuotation } from '../lib/quotations';
-import { Field, PageHeader, useUnsavedChanges } from '../components/ui';
+import { Field, PageHeader, useUnsavedChanges, statusLabels } from '../components/ui';
 import { ItemEditor } from '../components/ItemEditor';
 import { Totals } from '../components/Totals';
 
@@ -15,9 +15,9 @@ export function QuoteEditor() {
   if (id && !existing)
     return (
       <>
-        <PageHeader title="Quotation not found" />
+        <PageHeader title="Presupuesto no encontrado" />
         <Link className="btn" to="/quotations">
-          Back to quotations
+          Volver a presupuestos
         </Link>
       </>
     );
@@ -45,7 +45,7 @@ function EditorForm({ initial, isNew }: { initial: Quotation; isNew: boolean }) 
       updatedAt: new Date().toISOString(),
     });
     if (!parsed.success) {
-      setError(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join(' '));
+      setError('Revisá los datos del presupuesto: campos obligatorios, fechas, importes y porcentajes. La fecha de vencimiento no puede ser anterior a la emisión.');
       return;
     }
     if (
@@ -53,12 +53,12 @@ function EditorForm({ initial, isNew }: { initial: Quotation; isNew: boolean }) 
         (q) => q.id !== quote.id && q.number.toLowerCase() === parsed.data.number.toLowerCase(),
       )
     ) {
-      setError('This quote number is already in use. Choose a unique number.');
+      setError('Este número de presupuesto ya está en uso. Elegí otro.');
       return;
     }
     if (saveQuote(parsed.data)) {
       baseline.current = JSON.stringify(parsed.data);
-      notify('Quotation saved.');
+      notify('Presupuesto guardado.');
       const button = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
       setDestination(button?.value === 'list' ? '/quotations' : `/quotations/${quote.id}`);
     }
@@ -66,16 +66,16 @@ function EditorForm({ initial, isNew }: { initial: Quotation; isNew: boolean }) 
   return (
     <form onSubmit={submit}>
       <PageHeader
-        eyebrow="BUILD YOUR QUOTATION"
-        title={isNew ? 'New quotation' : 'Edit quotation'}
-        description="A few details. A professional first impression."
+        eyebrow="ARMÁ TU PRESUPUESTO"
+        title={isNew ? 'Nuevo presupuesto' : 'Editar presupuesto'}
+        description="Cargá los detalles para presentar tu propuesta profesional."
       >
         <Link to="/quotations" className="btn">
-          Cancel
+          Cancelar
         </Link>
         <button className="btn btn-primary" type="submit" value="preview">
           <Eye size={18} />
-          Save & preview
+          Guardar y previsualizar
         </button>
       </PageHeader>
       {error && (
@@ -88,12 +88,12 @@ function EditorForm({ initial, isNew }: { initial: Quotation; isNew: boolean }) 
           <section className="panel form-section">
             <div className="section-heading">
               <h2>
-                <span className="section-index">01</span>Quotation details
+                <span className="section-index">01</span>Datos del presupuesto
               </h2>
               <FileText size={20} className="muted" />
             </div>
             <div className="form-grid cols-2">
-              <Field label="Quote number *">
+              <Field label="Número de presupuesto *">
                 <input
                   required
                   maxLength={60}
@@ -101,17 +101,17 @@ function EditorForm({ initial, isNew }: { initial: Quotation; isNew: boolean }) 
                   onChange={(e) => update({ number: e.target.value })}
                 />
               </Field>
-              <Field label="Status">
+              <Field label="Estado">
                 <select
                   value={quote.status}
                   onChange={(e) => update({ status: e.target.value as Quotation['status'] })}
                 >
                   {statuses.map((s) => (
-                    <option key={s}>{s}</option>
+                    <option key={s} value={s}>{statusLabels[s]}</option>
                   ))}
                 </select>
               </Field>
-              <Field label="Quote date *">
+              <Field label="Fecha de emisión *">
                 <input
                   type="date"
                   required
@@ -119,7 +119,7 @@ function EditorForm({ initial, isNew }: { initial: Quotation; isNew: boolean }) 
                   onChange={(e) => update({ date: e.target.value })}
                 />
               </Field>
-              <Field label="Valid until *">
+              <Field label="Válido hasta *">
                 <input
                   type="date"
                   min={quote.date}
@@ -128,8 +128,9 @@ function EditorForm({ initial, isNew }: { initial: Quotation; isNew: boolean }) 
                   onChange={(e) => update({ validUntil: e.target.value })}
                 />
               </Field>
-              <Field label="Currency *" hint="Choose a currency or enter your own code.">
+              <Field label="Moneda *" hint="Elegí una moneda o ingresá tu propio código. No se puede cambiar mientras haya pagos registrados.">
                 <input
+                  disabled={!!quote.receivedPayments?.length}
                   list="currencies"
                   required
                   pattern="[A-Z0-9]{1,8}"
@@ -138,7 +139,7 @@ function EditorForm({ initial, isNew }: { initial: Quotation; isNew: boolean }) 
                   onChange={(e) => update({ currency: e.target.value.toUpperCase() })}
                 />
                 <datalist id="currencies">
-                  {['USD', 'EUR', 'GBP', 'CNY'].map((c) => (
+                  {['ARS', 'USD', 'EUR', 'GBP', 'CNY'].map((c) => (
                     <option key={c} value={c} />
                   ))}
                 </datalist>
@@ -148,22 +149,22 @@ function EditorForm({ initial, isNew }: { initial: Quotation; isNew: boolean }) 
           <section className="panel form-section">
             <div className="section-heading">
               <h2>
-                <span className="section-index">02</span>Customer information
+                <span className="section-index">02</span>Datos del cliente
               </h2>
             </div>
             <div className="form-grid cols-2">
-              <Field label="Customer name *">
+              <Field label="Nombre del cliente *">
                 <input
                   required
                   maxLength={250}
-                  placeholder="Example Customer"
+                  placeholder="Cliente de ejemplo"
                   value={quote.customer.name}
                   onChange={(e) =>
                     update({ customer: { ...quote.customer, name: e.target.value } })
                   }
                 />
               </Field>
-              <Field label="Customer email">
+              <Field label="Correo del cliente">
                 <input
                   type="email"
                   maxLength={250}
@@ -174,21 +175,21 @@ function EditorForm({ initial, isNew }: { initial: Quotation; isNew: boolean }) 
                   }
                 />
               </Field>
-              <Field label="Contact person">
+              <Field label="Persona de contacto">
                 <input
                   maxLength={250}
-                  placeholder="Contact name"
+                  placeholder="Nombre de contacto"
                   value={quote.customer.contact}
                   onChange={(e) =>
                     update({ customer: { ...quote.customer, contact: e.target.value } })
                   }
                 />
               </Field>
-              <Field label="Customer address">
+              <Field label="Dirección del cliente">
                 <textarea
                   rows={2}
                   maxLength={10000}
-                  placeholder="Customer address"
+                  placeholder="Dirección del cliente"
                   value={quote.customer.address}
                   onChange={(e) =>
                     update({ customer: { ...quote.customer, address: e.target.value } })
@@ -206,16 +207,16 @@ function EditorForm({ initial, isNew }: { initial: Quotation; isNew: boolean }) 
           <section className="panel form-section">
             <div className="section-heading">
               <h2>
-                <span className="section-index">04</span>Notes & terms
+                <span className="section-index">04</span>Notas y condiciones
               </h2>
             </div>
             <div className="form-grid cols-2">
               {(
                 [
-                  { key: 'notes', label: 'Notes' },
-                  { key: 'paymentTerms', label: 'Payment terms' },
-                  { key: 'terms', label: 'Terms & conditions' },
-                  { key: 'deliveryTerms', label: 'Delivery / service terms' },
+                  { key: 'notes', label: 'Notas' },
+                  { key: 'paymentTerms', label: 'Condiciones de pago' },
+                  { key: 'terms', label: 'Términos y condiciones' },
+                  { key: 'deliveryTerms', label: 'Condiciones de entrega o servicio' },
                 ] as const
               ).map((f) => (
                 <Field label={f.label} key={f.key}>
@@ -233,26 +234,33 @@ function EditorForm({ initial, isNew }: { initial: Quotation; isNew: boolean }) 
         <aside className="editor-summary">
           <section className="panel summary-panel">
             <div className="section-heading">
-              <h2>Quotation summary</h2>
-              <span className="currency-tag">{quote.currency || 'USD'}</span>
+              <h2>Resumen del presupuesto</h2>
+              <span className="currency-tag">{quote.currency || 'ARS'}</span>
             </div>
-            <Totals items={quote.items} currency={quote.currency || 'USD'} />
+            <Field label="Seña solicitada (%)" hint="Opcional. No registra un pago recibido.">
+              <input type="number" min="0" max="100" step="0.01"
+                value={quote.advancePercent ?? ''}
+                placeholder="0"
+                onChange={(e) => update({ advancePercent: e.target.value === '' ? undefined : Number(e.target.value) })}
+              />
+            </Field>
+            <Totals items={quote.items} currency={quote.currency || 'ARS'} advancePercent={quote.advancePercent} />
             <div className="summary-footnote">
-              Totals update as you edit. Each line is rounded to the currency’s precision.
+              Los totales se actualizan mientras editás. Cada importe se redondea según la precisión de la moneda.
             </div>
             <button className="btn btn-primary full-width" type="submit" value="preview">
               <Eye size={18} />
-              Save & preview
+              Guardar y previsualizar
             </button>
             <button className="btn full-width" type="submit" value="list">
               <Save size={17} />
-              Save quotation
+              Guardar presupuesto
             </button>
           </section>
           <p className="side-note">
-            * Required fields
+            * Campos obligatorios
             <br />
-            Your quotation is saved only when you choose Save.
+            El presupuesto se guarda únicamente cuando elegís Guardar.
           </p>
         </aside>
       </div>

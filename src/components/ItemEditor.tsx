@@ -1,5 +1,5 @@
 import { Plus, Trash2, ChevronUp, ChevronDown } from 'lucide-react';
-import type { Item } from '../types';
+import { MAX_UNIT_PRICE, type Item } from '../types';
 import { newItem } from '../lib/quotations';
 import { calculate, money } from '../lib/calculations';
 
@@ -28,24 +28,24 @@ export function ItemEditor({
       <div className="section-heading">
         <div>
           <h2>
-            <span className="section-index">03</span>Quotation items
+            <span className="section-index">03</span>Productos y servicios
           </h2>
-          <p>Discount and tax are percentages. Tax applies after discount.</p>
+          <p>El descuento y el impuesto se expresan en porcentajes. El impuesto se aplica después del descuento.</p>
         </div>
         <span className="count-label">
-          {items.length} {items.length === 1 ? 'item' : 'items'}
+          {items.length} {items.length === 1 ? 'ítem' : 'ítems'}
         </span>
       </div>
       <div className="items-list">
         {items.map((item, index) => (
           <div className="item-card" key={item.id} data-testid="item-row">
             <div className="item-card-heading">
-              <strong>Item {String(index + 1).padStart(2, '0')}</strong>
+              <strong>Ítem {String(index + 1).padStart(2, '0')}</strong>
               <div className="row-actions">
                 <button
                   type="button"
                   className="icon-button"
-                  aria-label={`Move item ${index + 1} up`}
+                  aria-label={`Subir ítem ${index + 1}`}
                   disabled={index === 0}
                   onClick={() => move(index, -1)}
                 >
@@ -54,7 +54,7 @@ export function ItemEditor({
                 <button
                   type="button"
                   className="icon-button"
-                  aria-label={`Move item ${index + 1} down`}
+                  aria-label={`Bajar ítem ${index + 1}`}
                   disabled={index === items.length - 1}
                   onClick={() => move(index, 1)}
                 >
@@ -63,7 +63,7 @@ export function ItemEditor({
                 <button
                   type="button"
                   className="icon-button danger"
-                  aria-label={`Delete item ${index + 1}`}
+                  aria-label={`Eliminar ítem ${index + 1}`}
                   disabled={items.length === 1}
                   onClick={() => onChange(items.filter((i) => i.id !== item.id))}
                 >
@@ -73,23 +73,23 @@ export function ItemEditor({
             </div>
             <div className="item-name-grid">
               <label className="field">
-                <span>Item *</span>
+                <span>Producto o servicio *</span>
                 <input
-                  aria-label={`Item ${index + 1} name`}
+                  aria-label={`Ítem ${index + 1} nombre`}
                   required
                   maxLength={250}
-                  placeholder="Item or service name"
+                  placeholder="Nombre del producto o servicio"
                   value={item.name}
                   onChange={(e) => update(item.id, { name: e.target.value })}
                 />
               </label>
               <label className="field">
-                <span>Description</span>
+                <span>Descripción</span>
                 <textarea
                   rows={1}
-                  aria-label={`Item ${index + 1} description`}
+                  aria-label={`Ítem ${index + 1} descripción`}
                   maxLength={10000}
-                  placeholder="Details, scope, or specifications"
+                  placeholder="Detalles, alcance o especificaciones"
                   value={item.description}
                   onChange={(e) => update(item.id, { description: e.target.value })}
                 />
@@ -98,10 +98,10 @@ export function ItemEditor({
             <div className="item-numbers">
               {(
                 [
-                  { key: 'quantity', label: 'Quantity', max: 10000, step: '0.001' },
-                  { key: 'unitPrice', label: 'Unit price', max: 1000000, step: '0.0001' },
-                  { key: 'discount', label: 'Discount %', max: 100, step: '0.01' },
-                  { key: 'tax', label: 'Tax %', max: 100, step: '0.01' },
+                  { key: 'quantity', label: 'Cantidad', max: 10000, step: '0.001' },
+                  { key: 'unitPrice', label: 'Precio unitario', max: MAX_UNIT_PRICE, step: '0.0001' },
+                  { key: 'discount', label: 'Descuento %', max: 100, step: '0.01' },
+                  { key: 'tax', label: 'Impuesto %', max: 100, step: '0.01' },
                 ] as const
               ).map((field) => (
                 <label className={`field item-${field.key}`} key={field.key}>
@@ -112,7 +112,7 @@ export function ItemEditor({
                     min={field.key === 'quantity' ? '0.001' : '0'}
                     max={field.max}
                     step={field.step}
-                    aria-label={`Item ${index + 1} ${field.label.toLowerCase()}`}
+                    aria-label={`Ítem ${index + 1} ${field.label.toLowerCase()}`}
                     value={item[field.key]}
                     onChange={(e) =>
                       update(item.id, {
@@ -123,9 +123,9 @@ export function ItemEditor({
                 </label>
               ))}
               <label className="field item-unit">
-                <span>Unit</span>
+                <span>Unidad</span>
                 <input
-                  aria-label={`Item ${index + 1} unit`}
+                  aria-label={`Ítem ${index + 1} unidad`}
                   maxLength={30}
                   value={item.unit}
                   onChange={(e) => update(item.id, { unit: e.target.value })}
@@ -146,7 +146,7 @@ export function ItemEditor({
         onClick={() => onChange([...items, newItem(defaultTax)])}
       >
         <Plus size={17} />
-        Add Item
+        Agregar ítem
       </button>
     </section>
   );

@@ -23,28 +23,28 @@ function SettingsForm({ onImported }: { onImported: () => void }) {
     const parsedBusiness = businessSchema.safeParse(business);
     const parsedPreferences = preferencesSchema.safeParse(preferences);
     if (!parsedBusiness.success || !parsedPreferences.success) {
-      setError('Check your email, currency code, and tax rate (0–100%).');
+      setError('Revisá el correo, el código de moneda y el impuesto (0–100 %).');
       return;
     }
     if (commit({ ...data, business: parsedBusiness.data, preferences: parsedPreferences.data })) {
       baseline.current = JSON.stringify([business, preferences]);
       setError('');
       refresh((v) => v + 1);
-      notify('Settings saved. Defaults apply to new quotations.');
+      notify('Configuración guardada. Los cambios se aplican a los nuevos presupuestos.');
     }
   }
   async function uploadLogo(file?: File) {
     if (!file) return;
     setError('');
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 500000) {
-      setError('Choose a PNG, JPEG, or WebP image smaller than 500 KB.');
+      setError('Elegí una imagen PNG, JPEG o WebP de hasta 500 KB.');
       return;
     }
     try {
       const bitmap = await createImageBitmap(file);
       if (bitmap.width > 4096 || bitmap.height > 4096) {
         bitmap.close();
-        throw new Error('Logo dimensions must be 4096 × 4096 or smaller.');
+        throw new Error('El logo debe medir hasta 4096 × 4096 píxeles.');
       }
       bitmap.close();
       const encoded = await new Promise<string>((resolve, reject) => {
@@ -55,7 +55,7 @@ function SettingsForm({ onImported }: { onImported: () => void }) {
       });
       setBusiness((b) => ({ ...b, logo: encoded }));
     } catch {
-      setError('Could not read the logo. Use a valid image up to 4096 × 4096 pixels.');
+      setError('No se pudo leer el logo. Usá una imagen válida de hasta 4096 × 4096 píxeles.');
     }
     if (logoInput.current) logoInput.current.value = '';
   }
@@ -63,13 +63,13 @@ function SettingsForm({ onImported }: { onImported: () => void }) {
     <>
       <form onSubmit={save}>
         <PageHeader
-          eyebrow="MAKE IT YOURS"
-          title="Settings"
-          description="Your business details and defaults for a faster next quotation."
+          eyebrow="PERSONALIZÁ TU NEGOCIO"
+          title="Configuración"
+          description="Configurá los datos de tu negocio y agiliza tus próximos presupuestos."
         >
           <button className="btn btn-primary" type="submit">
             <Save size={18} />
-            Save settings
+            Guardar configuración
           </button>
         </PageHeader>
         {error && (
@@ -83,20 +83,20 @@ function SettingsForm({ onImported }: { onImported: () => void }) {
               <div className="section-heading">
                 <h2>
                   <Building2 size={20} />
-                  Business information
+                  Datos del negocio
                 </h2>
               </div>
               <div className="logo-upload">
                 <div className="logo-box">
                   {business.logo ? (
-                    <img src={business.logo} alt="Business logo preview" />
+                    <img src={business.logo} alt="Vista previa del logo" />
                   ) : (
                     <Image size={28} />
                   )}
                 </div>
                 <div>
-                  <strong>Business logo</strong>
-                  <p>PNG, JPEG, or WebP · up to 500 KB</p>
+                  <strong>Logo del negocio</strong>
+                  <p>PNG, JPEG o WebP · hasta 500 KB</p>
                   <div className="flex gap-2">
                     <button
                       className="btn btn-small"
@@ -104,7 +104,7 @@ function SettingsForm({ onImported }: { onImported: () => void }) {
                       onClick={() => logoInput.current?.click()}
                     >
                       <Upload size={15} />
-                      Upload logo
+                      Cargar logo
                     </button>
                     {business.logo && (
                       <button
@@ -112,14 +112,14 @@ function SettingsForm({ onImported }: { onImported: () => void }) {
                         type="button"
                         onClick={() => setBusiness((b) => ({ ...b, logo: '' }))}
                       >
-                        Remove
+                        Quitar
                       </button>
                     )}
                   </div>
                   <input
                     className="sr-only"
                     tabIndex={-1}
-                    aria-label="Upload business logo"
+                    aria-label="Cargar logo del negocio"
                     type="file"
                     accept="image/png,image/jpeg,image/webp"
                     ref={logoInput}
@@ -130,10 +130,10 @@ function SettingsForm({ onImported }: { onImported: () => void }) {
               <div className="form-grid cols-2">
                 {(
                   [
-                    { key: 'name', label: 'Business name', placeholder: 'Your Business Name' },
-                    { key: 'email', label: 'Business email', placeholder: 'hello@example.com' },
-                    { key: 'phone', label: 'Business phone', placeholder: 'Phone number' },
-                    { key: 'website', label: 'Website', placeholder: 'example.com' },
+                    { key: 'name', label: 'Nombre del negocio', placeholder: 'Nombre de tu negocio' },
+                    { key: 'email', label: 'Correo del negocio', placeholder: 'hello@example.com' },
+                    { key: 'phone', label: 'Teléfono del negocio', placeholder: 'Número de teléfono' },
+                    { key: 'website', label: 'Sitio web', placeholder: 'example.com' },
                   ] as const
                 ).map((f) => (
                   <Field key={f.key} label={f.label}>
@@ -146,11 +146,11 @@ function SettingsForm({ onImported }: { onImported: () => void }) {
                     />
                   </Field>
                 ))}
-                <Field label="Business address" className="span-2">
+                <Field label="Dirección del negocio" className="span-2">
                   <textarea
                     rows={3}
                     maxLength={10000}
-                    placeholder="Your business address"
+                    placeholder="Dirección de tu negocio"
                     value={business.address}
                     onChange={(e) => setBusiness((b) => ({ ...b, address: e.target.value }))}
                   />
@@ -161,11 +161,11 @@ function SettingsForm({ onImported }: { onImported: () => void }) {
               <div className="section-heading">
                 <h2>
                   <SlidersHorizontal size={20} />
-                  Quotation preferences
+                  Preferencias de presupuestos
                 </h2>
               </div>
               <div className="form-grid cols-2">
-                <Field label="Default currency" hint="USD, EUR, GBP, CNY, or a custom code.">
+                <Field label="Moneda predeterminada" hint="ARS, USD, EUR, GBP, CNY o un código personalizado.">
                   <input
                     required
                     maxLength={8}
@@ -177,12 +177,12 @@ function SettingsForm({ onImported }: { onImported: () => void }) {
                     }
                   />
                   <datalist id="default-currencies">
-                    {['USD', 'EUR', 'GBP', 'CNY'].map((c) => (
+                    {['ARS', 'USD', 'EUR', 'GBP', 'CNY'].map((c) => (
                       <option key={c}>{c}</option>
                     ))}
                   </datalist>
                 </Field>
-                <Field label="Default tax rate (%)">
+                <Field label="Impuesto predeterminado (%)">
                   <input
                     type="number"
                     required
@@ -197,10 +197,10 @@ function SettingsForm({ onImported }: { onImported: () => void }) {
                 </Field>
                 {(
                   [
-                    { key: 'notes', label: 'Default notes' },
-                    { key: 'paymentTerms', label: 'Default payment terms' },
-                    { key: 'terms', label: 'Default terms & conditions' },
-                    { key: 'deliveryTerms', label: 'Default delivery / service terms' },
+                    { key: 'notes', label: 'Notas predeterminadas' },
+                    { key: 'paymentTerms', label: 'Condiciones de pago predeterminadas' },
+                    { key: 'terms', label: 'Términos y condiciones predeterminados' },
+                    { key: 'deliveryTerms', label: 'Condiciones de entrega o servicio predeterminadas' },
                   ] as const
                 ).map((f) => (
                   <Field key={f.key} label={f.label}>
@@ -227,11 +227,11 @@ function SettingsForm({ onImported }: { onImported: () => void }) {
                       onChange={() => setPreferences((p) => ({ ...p, template }))}
                     />
                     <span>
-                      <strong>{template === 'modern' ? 'Modern' : 'Classic'}</strong>
+                      <strong>{template === 'modern' ? 'Moderna' : 'Clásica'}</strong>
                       <small>
                         {template === 'modern'
-                          ? 'Crisp blue accents and a clean layout.'
-                          : 'Traditional typography and understated rules.'}
+                          ? 'Detalles en azul y una composición limpia.'
+                          : 'Tipografía tradicional y líneas discretas.'}
                       </small>
                     </span>
                   </label>
@@ -240,20 +240,19 @@ function SettingsForm({ onImported }: { onImported: () => void }) {
             </section>
           </div>
           <aside className="settings-note">
-            <div className="eyebrow">A CONSISTENT IMPRESSION</div>
+            <div className="eyebrow">UNA IMAGEN CONSISTENTE</div>
             <h2>
-              Set up once.
+              Configurá una vez.
               <br />
-              Quote with confidence.
+              Presupuestá con confianza.
             </h2>
-            <p>Your business details and preferences are used for new quotations.</p>
+            <p>Los datos y preferencias de tu negocio se aplican a los nuevos presupuestos.</p>
             <p>
-              Existing quotations keep their original business details, so your history stays
-              intact.
+              Los presupuestos existentes conservan los datos originales del negocio.
             </p>
             <div className="note-divider" />
-            <strong>No account required.</strong>
-            <p>Everything stays in this browser. Use JSON backups to take your work with you.</p>
+            <strong>Guardado en este navegador.</strong>
+            <p>Los presupuestos se guardan localmente. Exportá respaldos JSON para conservarlos o trasladarlos a otro dispositivo.</p>
           </aside>
         </div>
       </form>

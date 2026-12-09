@@ -2,7 +2,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Copy, Pencil, Printer } from 'lucide-react';
 import { useStore } from '../store';
 import { statuses, type Quotation } from '../types';
-import { PageHeader, StatusBadge } from '../components/ui';
+import { PageHeader, StatusBadge, statusLabels } from '../components/ui';
+import { QuoteShare } from '../components/QuoteShare';
+import { PaymentTracker } from '../components/PaymentTracker';
 import { QuoteDocument } from '../components/QuoteDocument';
 import { effectiveStatus } from '../lib/quotations';
 
@@ -14,19 +16,22 @@ export function QuotePreview() {
   if (!quote)
     return (
       <>
-        <PageHeader title="Quotation not found" />
+        <PageHeader title="Presupuesto no encontrado" />
         <Link className="btn" to="/quotations">
-          Back to quotations
+          Volver a presupuestos
         </Link>
       </>
     );
   function update(patch: Partial<Quotation>) {
-    if (quote && saveQuote({ ...quote, ...patch, updatedAt: new Date().toISOString() }))
-      notify('Quotation updated.');
+    if (quote && saveQuote({ ...quote, ...patch, updatedAt: new Date().toISOString() })) {
+      notify('Presupuesto actualizado.');
+      return true;
+    }
+    return false;
   }
   function print() {
     const previous = document.title;
-    document.title = `Quotation ${quote!.number}`;
+    document.title = `Presupuesto ${quote!.number}`;
     const restore = () => {
       document.title = previous;
       window.removeEventListener('afterprint', restore);
@@ -38,9 +43,9 @@ export function QuotePreview() {
     <>
       <div className="no-print">
         <PageHeader
-          eyebrow="QUOTATION PREVIEW"
+          eyebrow="VISTA PREVIA DEL PRESUPUESTO"
           title={quote.number}
-          description={`Prepared for ${quote.customer.name}`}
+          description={`Preparado para ${quote.customer.name}`}
         >
           <button
             className="btn"
@@ -50,35 +55,36 @@ export function QuotePreview() {
             }}
           >
             <Copy size={17} />
-            Duplicate
+            Duplicar
           </button>
           <Link className="btn" to={`/quotations/${quote.id}/edit`}>
             <Pencil size={17} />
-            Edit quotation
+            Editar presupuesto
           </Link>
+          <QuoteShare key={quote.id} quote={quote} />
           <button className="btn btn-primary" onClick={print}>
             <Printer size={18} />
-            Print Quotation
+            Imprimir o guardar PDF
           </button>
         </PageHeader>
         <div className="preview-toolbar">
           <div className="preview-status">
             <StatusBadge status={effectiveStatus(quote)} />
             <label>
-              Set status
+              Cambiar estado
               <select
-                aria-label="Quotation status"
+                aria-label="Estado del presupuesto"
                 value={quote.status}
                 onChange={(e) => update({ status: e.target.value as Quotation['status'] })}
               >
                 {statuses.map((s) => (
-                  <option key={s}>{s}</option>
+                  <option key={s} value={s}>{statusLabels[s]}</option>
                 ))}
               </select>
             </label>
           </div>
-          <div className="template-picker" role="group" aria-label="Quotation template">
-            <span>Template</span>
+          <div className="template-picker" role="group" aria-label="Plantilla del presupuesto">
+            <span>Plantilla</span>
             {(['classic', 'modern'] as const).map((template) => (
               <button
                 className={quote.template === template ? 'selected' : ''}
@@ -86,16 +92,16 @@ export function QuotePreview() {
                 onClick={() => update({ template })}
                 key={template}
               >
-                {template === 'classic' ? 'Classic' : 'Modern'}
+                {template === 'classic' ? 'Clásica' : 'Moderna'}
               </button>
             ))}
           </div>
         </div>
         <p className="print-help">
-          To export a PDF, choose “Save as PDF” in the print dialog. Use A4 paper and turn off
-          browser headers and footers.
+          Para exportar un PDF, elegí «Guardar como PDF» en la ventana de impresión. Usá papel A4 y desactivá los encabezados y pies de página del navegador.
         </p>
       </div>
+      <PaymentTracker key={quote.id} quote={quote} onSave={update} />
       <div className="document-stage">
         <QuoteDocument quote={quote} />
       </div>

@@ -1936,3 +1936,17 @@ small {
     text-decoration: none;
   }
 }
+
+/* F05: keep long content readable in print without clipping. */
+@media print {
+  .document-table td, .document-table th, .document-meta, .document-business,
+  .document-terms, .document-footer, .document-title {
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+  .document-table .numeric { white-space: normal; }
+  .document-table td:first-child { white-space: normal; }
+  .document-table tr { break-inside: auto; }
+  .signature-grid { break-inside: avoid; }
+  .document-terms h3 { break-after: avoid; }
+}

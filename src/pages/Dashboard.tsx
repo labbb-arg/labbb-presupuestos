@@ -11,21 +11,21 @@ export function Dashboard() {
   const { data } = useStore();
   const quotes = [...data.quotations].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const metrics = [
-    { label: 'Total quotations', value: quotes.length, icon: FileText, color: 'blue' },
+    { label: 'Total de presupuestos', value: quotes.length, icon: FileText, color: 'blue' },
     {
-      label: 'Draft',
+      label: 'Borradores',
       value: quotes.filter((q) => effectiveStatus(q) === 'Draft').length,
       icon: Pencil,
       color: 'gray',
     },
     {
-      label: 'Sent',
+      label: 'Enviados',
       value: quotes.filter((q) => effectiveStatus(q) === 'Sent').length,
       icon: Send,
       color: 'amber',
     },
     {
-      label: 'Accepted',
+      label: 'Aceptados',
       value: quotes.filter((q) => effectiveStatus(q) === 'Accepted').length,
       icon: Check,
       color: 'green',
@@ -40,13 +40,13 @@ export function Dashboard() {
   return (
     <>
       <PageHeader
-        eyebrow="YOUR WORKSPACE, AT A GLANCE"
-        title="Dashboard"
-        description="A clear view of every quotation, from draft to decision."
+        eyebrow="TU NEGOCIO DE UN VISTAZO"
+        title="Inicio"
+        description="Consultá tus presupuestos y su evolución en un solo lugar."
       >
         <Link className="btn btn-primary" to="/quotations/new">
           <Plus size={18} />
-          Create New Quotation
+          Crear presupuesto
         </Link>
       </PageHeader>
       <div className="stats-grid">
@@ -58,9 +58,9 @@ export function Dashboard() {
                 <Icon size={18} />
               </span>
             </div>
-            <strong>{value.toLocaleString()}</strong>
+            <strong>{value.toLocaleString('es-AR')}</strong>
             <small>
-              {label === 'Total quotations' ? 'All your quotations' : `${label} quotations`}
+              {label === 'Total de presupuestos' ? 'Todos tus presupuestos' : `Presupuestos ${label.toLowerCase()}`}
             </small>
           </div>
         ))}
@@ -69,7 +69,7 @@ export function Dashboard() {
         <section className="value-card">
           <div className="eyebrow">
             <Banknote size={18} />
-            TOTAL QUOTED VALUE
+            IMPORTE TOTAL PRESUPUESTADO
           </div>
           <div className="currency-totals">
             {Object.entries(amounts).length ? (
@@ -80,18 +80,18 @@ export function Dashboard() {
               <strong>{money(0, data.preferences.currency)}</strong>
             )}
           </div>
-          <p>All quotations, grouped by currency.</p>
-          <span className="value-card-detail">No currency conversion applied</span>
+          <p>Todos los presupuestos, agrupados por moneda.</p>
+          <span className="value-card-detail">Sin conversión de moneda</span>
         </section>
         <section className="setup-card">
           <div className="setup-icon">
             <SlidersHorizontal size={22} />
           </div>
           <div>
-            <h2>Make every quote yours</h2>
-            <p>Add your business details, choose a template, and set your default terms.</p>
+            <h2>Personalizá tus presupuestos</h2>
+            <p>Cargá los datos de tu negocio, elegí una plantilla y definí tus condiciones habituales.</p>
             <Link className="text-link" to="/settings">
-              Business settings
+              Configurar negocio
             </Link>
           </div>
         </section>
@@ -99,26 +99,26 @@ export function Dashboard() {
       <section className="panel recent-panel">
         <div className="section-heading">
           <div>
-            <h2>Recent quotations</h2>
-            <p>Your latest work, all in one place.</p>
+            <h2>Presupuestos recientes</h2>
+            <p>Tus últimos presupuestos, en un solo lugar.</p>
           </div>
           <Link to="/quotations" className="text-link">
-            View all quotations
+            Ver todos los presupuestos
           </Link>
         </div>
         {quotes.length ? <QuoteTable quotations={quotes.slice(0, 5)} compact /> : <EmptyState />}
       </section>
       <div className="workflow-note">
         <span>
-          01 <strong>Create</strong>
+          01 <strong>Crear</strong>
         </span>
         <span>
-          02 <strong>Review</strong>
+          02 <strong>Revisar</strong>
         </span>
         <span>
-          03 <strong>Print & share</strong>
+          03 <strong>Imprimir y compartir</strong>
         </span>
-        <p>From a blank page to a professional quotation.</p>
+        <p>De una página en blanco a un presupuesto profesional.</p>
       </div>
     </>
   );

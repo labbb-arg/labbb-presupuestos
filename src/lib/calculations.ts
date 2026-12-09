@@ -13,7 +13,7 @@ export function fractionDigits(currency: string) {
   }
 }
 
-export function calculate(items: Item[], currency = 'USD') {
+export function calculate(items: Item[], currency = 'ARS') {
   const precision = fractionDigits(currency);
   const round = (n: Decimal) => n.toDecimalPlaces(precision, Decimal.ROUND_HALF_UP);
   const lines = items.map((item) => {
@@ -45,7 +45,7 @@ export function calculate(items: Item[], currency = 'USD') {
 
 export function money(amount: number, currency: string, unitPrice = false) {
   try {
-    return new Intl.NumberFormat('en-US', {
+    return new Intl.NumberFormat(currency === 'ARS' ? 'es-AR' : 'en-US', {
       style: 'currency',
       currency,
       currencyDisplay: 'code',
@@ -54,4 +54,20 @@ export function money(amount: number, currency: string, unitPrice = false) {
   } catch {
     return `${currency} ${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: unitPrice ? 4 : 2 })}`;
   }
+}
+
+/** A requested advance is a quote term, not proof of payment. */
+export function calculateAdvance(items: Item[], currency: string, percent = 0) {
+  const total = new Decimal(calculate(items, currency).total);
+  if (!Number.isFinite(percent) || percent < 0 || percent > 100)
+    throw new Error('La seña debe estar entre 0 y 100 %.'); 
+  const advance = total.times(percent).div(100).toDecimalPlaces(fractionDigits(currency), Decimal.ROUND_HALF_UP);
+  return { advance: advance.toNumber(), balance: total.minus(advance).toNumber() };
+}
+
+export function calculateReceived(items: Item[], currency: string, payments: { amount: number }[] = []) {
+  const total = new Decimal(calculate(items, currency).total);
+  const received = payments.reduce((sum, p) => sum.plus(p.amount), new Decimal(0)).toDecimalPlaces(fractionDigits(currency), Decimal.ROUND_HALF_UP);
+  const difference = total.minus(received);
+  return { received: received.toNumber(), pending: Decimal.max(0, difference).toNumber(), excess: Decimal.max(0, difference.negated()).toNumber() };
 }
