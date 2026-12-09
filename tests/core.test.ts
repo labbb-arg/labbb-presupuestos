@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { calculate, fractionDigits, money } from '../src/lib/calculations';
+import { calculate, calculateAdvance, calculateReceived, fractionDigits, money } from '../src/lib/calculations';
 import {
   newItem,
   newQuotation,
@@ -10,6 +10,7 @@ import {
 } from '../src/lib/quotations';
 import { defaultData, parseBackup, readData, saveData, STORAGE_KEY } from '../src/lib/storage';
 import { MAX_UNIT_PRICE, quotationSchema } from '../src/types';
+import { quotationMessage, whatsappUrl } from '../src/lib/sharing';
 
 const line = () => ({
   ...newItem(),
@@ -140,5 +141,60 @@ describe('storage failure handling', () => {
       throw new Error('quota');
     };
     expect(() => saveData(structuredClone(defaultData), 0)).toThrow('almacenamiento está lleno');
+  });
+});
+
+describe('requested advances', () => {
+  it('calculates the advance after discounts and tax, rounding to currency precision', () => {
+    expect(calculateAdvance([line()], 'ARS', 30)).toEqual({ advance: 19.43, balance: 45.33 });
+  });
+  it('supports zero and full advance and currencies without cents', () => {
+    expect(calculateAdvance([line()], 'ARS', 0)).toEqual({ advance: 0, balance: 64.76 });
+    expect(calculateAdvance([line()], 'ARS', 100)).toEqual({ advance: 64.76, balance: 0 });
+    expect(calculateAdvance([{ ...line(), quantity: 1, unitPrice: 101, discount: 0, tax: 0 }], 'JPY', 50)).toEqual({ advance: 51, balance: 50 });
+  });
+  it('rejects invalid percentages and accepts legacy backups', () => {
+    for (const percent of [-1, 101, NaN, Infinity]) {
+      expect(() => calculateAdvance([line()], 'ARS', percent)).toThrow();
+      expect(quotationSchema.safeParse({ ...quote(), advancePercent: percent }).success).toBe(false);
+    }
+    const old = withSavedQuotation(structuredClone(defaultData), quote());
+    expect(parseBackup(JSON.stringify(old))).toEqual(old);
+    const updated = withSavedQuotation(structuredClone(defaultData), { ...quote(), advancePercent: 30 });
+    expect(parseBackup(JSON.stringify(updated))).toEqual(updated);
+  });
+});
+
+describe('received payments', () => {
+  it('separates received amounts, pending balances and excess', () => {
+    expect(calculateReceived([line()], 'ARS', [{ amount: 10.1 }, { amount: 20.2 }])).toEqual({ received: 30.3, pending: 34.46, excess: 0 });
+    expect(calculateReceived([line()], 'ARS', [{ amount: 64.76 }])).toEqual({ received: 64.76, pending: 0, excess: 0 });
+    expect(calculateReceived([line()], 'ARS', [{ amount: 70 }])).toEqual({ received: 70, pending: 0, excess: 5.24 });
+  });
+  it('preserves payment records in backups and rejects duplicate or nonpositive payments', () => {
+    const payment = { id: crypto.randomUUID(), amount: 30, date: today(), note: 'Seña' };
+    const q = { ...quote(), receivedPayments: [payment] };
+    const data = withSavedQuotation(structuredClone(defaultData), q);
+    expect(parseBackup(JSON.stringify(data))).toEqual(data);
+    expect(quotationSchema.safeParse({ ...q, receivedPayments: [payment, payment] }).success).toBe(false);
+    expect(quotationSchema.safeParse({ ...q, receivedPayments: [{ ...payment, amount: 0 }] }).success).toBe(false);
+  });
+});
+
+describe('customer-facing sharing', () => {
+  it('includes total and requested advance but excludes private fields', () => {
+    const q = { ...quote(), advancePercent: 30, receivedPayments: [{ id: crypto.randomUUID(), amount: 50, date: today(), note: 'PRIVATE_PAYMENT' }] };
+    const message = quotationMessage(q);
+    expect(message).toContain('64,76');
+    expect(message).toContain('19,43');
+    expect(message).toContain('45,33');
+    expect(message).not.toContain('PRIVATE_PAYMENT');
+    expect(message).not.toContain(q.customer.email);
+  });
+  it('encodes user text in a fixed HTTPS WhatsApp destination', () => {
+    const message = 'Seña & saldo? #1\n$100';
+    const url = new URL(whatsappUrl(message));
+    expect(url.origin).toBe('https://wa.me');
+    expect(url.searchParams.get('text')).toBe(message);
   });
 });

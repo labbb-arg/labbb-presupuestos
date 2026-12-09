@@ -3,6 +3,8 @@ import { Copy, Pencil, Printer } from 'lucide-react';
 import { useStore } from '../store';
 import { statuses, type Quotation } from '../types';
 import { PageHeader, StatusBadge, statusLabels } from '../components/ui';
+import { QuoteShare } from '../components/QuoteShare';
+import { PaymentTracker } from '../components/PaymentTracker';
 import { QuoteDocument } from '../components/QuoteDocument';
 import { effectiveStatus } from '../lib/quotations';
 
@@ -21,8 +23,11 @@ export function QuotePreview() {
       </>
     );
   function update(patch: Partial<Quotation>) {
-    if (quote && saveQuote({ ...quote, ...patch, updatedAt: new Date().toISOString() }))
+    if (quote && saveQuote({ ...quote, ...patch, updatedAt: new Date().toISOString() })) {
       notify('Presupuesto actualizado.');
+      return true;
+    }
+    return false;
   }
   function print() {
     const previous = document.title;
@@ -56,6 +61,7 @@ export function QuotePreview() {
             <Pencil size={17} />
             Editar presupuesto
           </Link>
+          <QuoteShare key={quote.id} quote={quote} />
           <button className="btn btn-primary" onClick={print}>
             <Printer size={18} />
             Imprimir o guardar PDF
@@ -95,6 +101,7 @@ export function QuotePreview() {
           Para exportar un PDF, elegí «Guardar como PDF» en la ventana de impresión. Usá papel A4 y desactivá los encabezados y pies de página del navegador.
         </p>
       </div>
+      <PaymentTracker key={quote.id} quote={quote} onSave={update} />
       <div className="document-stage">
         <QuoteDocument quote={quote} />
       </div>

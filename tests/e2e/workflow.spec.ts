@@ -205,3 +205,76 @@ test('production app can reload and create a quotation offline after first load'
   await page.reload();
   await expect(page.getByRole('article')).toContainText('Example Offline Customer');
 });
+
+test('requested advance recalculates, persists and appears in both printable templates', async ({ page }) => {
+  await page.goto('/#/quotations/new');
+  await page.getByLabel('Nombre del cliente *', { exact: true }).fill('Cliente de prueba');
+  await page.getByLabel('Ítem 1 nombre', { exact: true }).fill('Servicio');
+  await page.getByLabel('Ítem 1 precio unitario', { exact: true }).fill('150000');
+  await page.getByLabel('Seña solicitada (%)', { exact: true }).fill('30');
+  await expect(page.getByTestId('advance-amount')).toContainText('45.000,00');
+  await expect(page.getByTestId('advance-balance')).toContainText('105.000,00');
+  await page.getByLabel('Ítem 1 cantidad', { exact: true }).fill('2');
+  await expect(page.getByTestId('advance-amount')).toContainText('90.000,00');
+  await page.getByRole('button', { name: 'Guardar y previsualizar', exact: true }).first().click();
+  await page.reload();
+  for (const name of ['Clásica', 'Moderna']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(page.getByTestId('advance-balance')).toContainText('210.000,00');
+    await expect(page.getByRole('article')).toContainText('Seña solicitada');
+  }
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.getByTestId('advance-amount')).toBeVisible();
+  await page.emulateMedia({ media: 'screen' });
+  await page.getByRole('link', { name: 'Editar presupuesto', exact: true }).click();
+  await expect(page.getByLabel('Seña solicitada (%)', { exact: true })).toHaveValue('30');
+  await page.getByLabel('Seña solicitada (%)', { exact: true }).fill('0');
+  await expect(page.getByTestId('advance-amount')).toHaveCount(0);
+});
+
+test('manual payments persist, stay out of print, lock currency and are not duplicated', async ({ page }) => {
+  await createQuote(page);
+  await page.getByLabel('Importe recibido', { exact: true }).fill('30');
+  await page.getByLabel('Nota del cobro (opcional)', { exact: true }).fill('Seña de prueba');
+  await page.getByRole('button', { name: 'Registrar pago', exact: true }).click();
+  await expect(page.getByTestId('received-total')).toContainText('30,00');
+  await expect(page.getByTestId('received-pending')).toContainText('70,00');
+  await page.reload();
+  await expect(page.getByTestId('received-total')).toContainText('30,00');
+  await page.getByLabel('Importe recibido', { exact: true }).fill('80');
+  await page.getByRole('button', { name: 'Registrar pago', exact: true }).click();
+  await expect(page.getByTestId('received-excess')).toContainText('10,00');
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.getByRole('region', { name: 'Seguimiento de cobros' })).toBeHidden();
+  await expect(page.getByRole('article')).not.toContainText('Seña de prueba');
+  await page.emulateMedia({ media: 'screen' });
+  await page.getByRole('button', { name: 'Eliminar registro', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Confirmar eliminación', exact: true }).click();
+  await expect(page.getByTestId('received-pending')).toContainText('70,00');
+  await page.getByRole('link', { name: 'Editar presupuesto', exact: true }).click();
+  await expect(page.getByLabel('Moneda *', { exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Guardar y previsualizar', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Duplicar', exact: true }).click();
+  await expect(page.getByLabel('Moneda *', { exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Guardar y previsualizar', exact: true }).first().click();
+  await expect(page.getByTestId('received-total')).toContainText('0,00');
+  await expect(page.getByText('Todavía no registraste cobros.')).toBeVisible();
+});
+
+test('WhatsApp sharing previews editable text without sending or changing status', async ({ page }) => {
+  await createQuote(page);
+  await page.getByLabel('Importe recibido', { exact: true }).fill('30');
+  await page.getByLabel('Nota del cobro (opcional)', { exact: true }).fill('PRIVATE_PAYMENT');
+  await page.getByRole('button', { name: 'Registrar pago', exact: true }).click();
+  await page.getByRole('button', { name: 'Compartir por WhatsApp', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Compartir presupuesto' });
+  const field = dialog.getByLabel('Mensaje para el cliente', { exact: true });
+  await expect(field).toHaveValue(/100,00/);
+  await expect(field).not.toHaveValue(/PRIVATE_PAYMENT/);
+  await field.fill('Mensaje de prueba & seña');
+  const link = dialog.getByRole('link', { name: 'Abrir WhatsApp', exact: true });
+  const href = await link.getAttribute('href');
+  expect(new URL(href!).searchParams.get('text')).toBe('Mensaje de prueba & seña');
+  await dialog.getByRole('button', { name: 'Cerrar ventana', exact: true }).click();
+  await expect(page.getByLabel('Estado del presupuesto', { exact: true })).toHaveValue('Draft');
+});
