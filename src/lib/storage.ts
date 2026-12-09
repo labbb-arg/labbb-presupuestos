@@ -20,10 +20,12 @@ export const defaultData: Database = {
 };
 
 export function parseBackup(text: string): Database {
-  if (text.length > 15000000) throw new Error('The backup is too large. The maximum is 15 MB.');
-  const result = databaseSchema.safeParse(JSON.parse(text));
+  if (text.length > 15000000) throw new Error('El respaldo es demasiado grande. El máximo es 15 MB.');
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { throw new Error('Respaldo inválido: el archivo no contiene JSON válido.'); }
+  const result = databaseSchema.safeParse(raw);
   if (!result.success)
-    throw new Error(`Invalid backup: ${result.error.issues[0]?.message || 'unsupported format'}`);
+    throw new Error('Respaldo inválido: el formato o los datos no son compatibles.');
   return result.data;
 }
 export function readData(): Database {
@@ -32,13 +34,13 @@ export function readData(): Database {
 }
 export function saveData(data: Database, expectedRevision: number, recover = false): Database {
   if (!recover && readData().revision !== expectedRevision)
-    throw new Error('Data changed in another tab. Reload before saving to avoid overwriting it.');
+    throw new Error('Los datos cambiaron en otra pestaña. Recargá antes de guardar para evitar sobrescribirlos.');
   const parsed = databaseSchema.parse({ ...data, revision: expectedRevision + 1 });
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
   } catch {
     throw new Error(
-      'Could not save. Browser storage is full or unavailable. Export a backup and reduce logo size or old quotations.',
+      'No se pudo guardar. El almacenamiento está lleno o no está disponible. Exportá un respaldo antes de reducir el tamaño del logo o eliminar presupuestos antiguos.',
     );
   }
   return parsed;

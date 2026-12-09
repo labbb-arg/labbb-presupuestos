@@ -10,15 +10,15 @@ export function Totals({ items, currency }: { items: Item[]; currency: string })
         <dd>{money(totals.subtotal, currency)}</dd>
       </div>
       <div>
-        <dt>Discount</dt>
+        <dt>Descuento</dt>
         <dd>− {money(totals.discount, currency)}</dd>
       </div>
       <div>
-        <dt>Tax</dt>
+        <dt>Impuesto</dt>
         <dd>{money(totals.tax, currency)}</dd>
       </div>
       <div className="grand-total">
-        <dt>Grand total</dt>
+        <dt>Total final</dt>
         <dd data-testid="grand-total">{money(totals.total, currency)}</dd>
       </div>
     </dl>

@@ -15,10 +15,10 @@ export function DataTools({ onImported }: { onImported: () => void }) {
     setError('');
     if (!file) return;
     try {
-      if (file.size > 15000000) throw new Error('The backup is too large. The maximum is 15 MB.');
+      if (file.size > 15000000) throw new Error('El respaldo es demasiado grande. El máximo es 15 MB.');
       setPending(parseBackup(await file.text()));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not read this backup.');
+      setError(e instanceof Error ? e.message : 'No se pudo leer este respaldo.');
     }
     if (input.current) input.current.value = '';
   }
@@ -27,13 +27,12 @@ export function DataTools({ onImported }: { onImported: () => void }) {
       <div className="section-heading">
         <h2>
           <DatabaseBackup size={20} />
-          Data & backups
+          Datos y respaldos
         </h2>
       </div>
       <div className="backup-content">
         <p>
-          Your data lives in this browser. Export a backup before clearing browser data or switching
-          devices. The backup contains your quotations, business details, logo, and preferences.
+          Tus datos se guardan en este navegador. Exportá un respaldo antes de borrar los datos del navegador o cambiar de dispositivo. El archivo contiene tus presupuestos, datos del negocio, logo y preferencias.
         </p>
         <div className="backup-buttons">
           <button
@@ -47,22 +46,22 @@ export function DataTools({ onImported }: { onImported: () => void }) {
                     : JSON.stringify(data, null, 2),
                   `quotations-${today()}.backup.json`,
                 );
-                notify('Backup downloaded.');
+                notify('Respaldo descargado.');
               } catch {
-                setError('Browser storage is unavailable.');
+                setError('El almacenamiento del navegador no está disponible.');
               }
             }}
           >
             <Download size={17} />
-            {storageError ? 'Export original data' : 'Export Data'}
+            {storageError ? 'Exportar datos originales' : 'Exportar respaldo'}
           </button>
           <button type="button" className="btn" onClick={() => input.current?.click()}>
             <Upload size={17} />
-            Import Data
+            Importar respaldo
           </button>
           <input
             ref={input}
-            aria-label="Import backup file"
+            aria-label="Importar archivo de respaldo"
             className="sr-only"
             tabIndex={-1}
             type="file"
@@ -71,7 +70,7 @@ export function DataTools({ onImported }: { onImported: () => void }) {
           />
         </div>
         <small>
-          Imports replace the current workspace after confirmation. Keep backups in a safe place.
+          La importación reemplaza los datos actuales después de confirmar. Los respaldos no están cifrados: guardalos en un lugar seguro.
         </small>
         {error && (
           <p className="alert alert-error" role="alert">
@@ -80,16 +79,14 @@ export function DataTools({ onImported }: { onImported: () => void }) {
         )}
       </div>
       {pending && (
-        <Modal title="Replace local data?" onClose={() => setPending(null)}>
+        <Modal title="¿Reemplazar los datos locales?" onClose={() => setPending(null)}>
           <p>
-            This backup contains <strong>{pending.quotations.length} quotations</strong>. Importing
-            will replace your <strong>{data.quotations.length} current quotations</strong>, business
-            settings, and preferences. Unsaved settings edits will also be replaced.
+            Este respaldo contiene <strong>{pending.quotations.length} presupuestos</strong>. La importación reemplazará tus <strong>{data.quotations.length} presupuestos actuales</strong>, los datos del negocio y las preferencias. También se perderán los cambios de configuración sin guardar.
           </p>
-          <p>Export your current data first if you want to keep it.</p>
+          <p>Exportá primero tus datos actuales si querés conservarlos.</p>
           <div className="modal-actions">
             <button type="button" className="btn" onClick={() => setPending(null)}>
-              Cancel
+              Cancelar
             </button>
             <button
               type="button"
@@ -98,11 +95,11 @@ export function DataTools({ onImported }: { onImported: () => void }) {
                 if (commit(pending, !!storageError)) {
                   setPending(null);
                   onImported();
-                  notify('Backup imported successfully.');
+                  notify('Respaldo importado correctamente.');
                 }
               }}
             >
-              Replace & import
+              Reemplazar e importar
             </button>
           </div>
         </Modal>

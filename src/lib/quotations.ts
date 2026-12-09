@@ -33,7 +33,7 @@ export function newItem(tax = 0): Item {
     name: '',
     description: '',
     quantity: 1,
-    unit: 'unit',
+    unit: 'unidad',
     unitPrice: 0,
     discount: 0,
     tax,

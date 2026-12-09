@@ -11,14 +11,14 @@ export const currencySchema = z
   .trim()
   .min(1)
   .max(8)
-  .regex(/^[A-Z0-9]+$/, 'Use 1–8 letters or digits.');
+  .regex(/^[A-Z0-9]+$/, 'Usá entre 1 y 8 letras o números.');
 const email = z.union([z.literal(''), z.email()]);
 const logo = z
   .string()
   .max(700000)
   .refine(
     (v) => !v || /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v),
-    'Use a PNG, JPEG, or WebP logo.',
+    'Usá un logo PNG, JPEG o WebP.',
   );
 export const businessSchema = z.object({
   name: shortText,
@@ -39,7 +39,7 @@ export const preferencesSchema = z.object({
 });
 export const itemSchema = z.object({
   id: z.string().uuid(),
-  name: shortText.trim().min(1, 'Each item needs a name.'),
+  name: shortText.trim().min(1, 'Cada ítem necesita un nombre.'),
   description: longText,
   quantity: z.number().positive().max(10000),
   unit: z.string().max(30),
@@ -56,7 +56,7 @@ export const quotationSchema = z
     currency: currencySchema,
     status: z.enum(statuses),
     customer: z.object({
-      name: shortText.trim().min(1, 'Enter a customer name.'),
+      name: shortText.trim().min(1, 'Ingresá el nombre del cliente.'),
       email,
       address: longText,
       contact: shortText,
@@ -73,11 +73,11 @@ export const quotationSchema = z
   })
   .refine((q) => q.validUntil >= q.date, {
     path: ['validUntil'],
-    message: 'Valid until must be on or after the quote date.',
+    message: 'La fecha de vencimiento debe ser igual o posterior a la fecha de emisión.',
   })
   .refine(
     (q) => new Set(q.items.map((i) => i.id)).size === q.items.length,
-    'Item IDs must be unique.',
+    'Los identificadores de los ítems deben ser únicos.',
   );
 export const databaseSchema = z
   .object({
@@ -90,11 +90,11 @@ export const databaseSchema = z
   })
   .refine(
     (d) => new Set(d.quotations.map((q) => q.id)).size === d.quotations.length,
-    'Duplicate quotation IDs.',
+    'Hay identificadores de presupuestos duplicados.',
   )
   .refine(
     (d) => new Set(d.quotations.map((q) => q.number.toLowerCase())).size === d.quotations.length,
-    'Duplicate quotation numbers.',
+    'Hay números de presupuesto duplicados.',
   );
 
 export type Business = z.infer<typeof businessSchema>;
