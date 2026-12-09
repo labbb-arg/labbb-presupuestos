@@ -103,7 +103,7 @@ export function QuoteDocument({ quote }: { quote: Quotation }) {
         </tbody>
       </table>
       <div className="document-total">
-        <Totals items={quote.items} currency={quote.currency} />
+        <Totals items={quote.items} currency={quote.currency} advancePercent={quote.advancePercent} />
       </div>
       <section className="document-terms">
         {(
