@@ -62,6 +62,7 @@ export const quotationSchema = z
       contact: shortText,
     }),
     items: z.array(itemSchema).min(1).max(500),
+    advancePercent: z.number().min(0).max(100).optional(),
     business: businessSchema,
     notes: longText,
     terms: longText,
