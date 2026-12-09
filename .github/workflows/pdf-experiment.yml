@@ -1,0 +1,39 @@
+name: PDF dependency experiment
+on:
+  push:
+    branches: [f05-pdf-experiment]
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Resolve exact candidate
+        run: pnpm add --save-exact --ignore-scripts pdfmake@0.3.16
+      - name: Verify frozen install
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Dependency licenses
+        run: pnpm licenses list --prod
+      - name: Production vulnerability gate
+        run: pnpm audit --prod --audit-level moderate
+      - name: Development vulnerability gate
+        run: pnpm audit --audit-level high
+      - name: Unit tests
+        run: pnpm test
+      - name: Build
+        run: pnpm run build
+      - name: Preserve candidate manifest and lock
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdf-candidate-resolution
+          path: |
+            package.json
+            pnpm-lock.yaml
+          retention-days: 7
