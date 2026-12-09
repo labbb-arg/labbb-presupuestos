@@ -128,8 +128,9 @@ function EditorForm({ initial, isNew }: { initial: Quotation; isNew: boolean }) 
                   onChange={(e) => update({ validUntil: e.target.value })}
                 />
               </Field>
-              <Field label="Moneda *" hint="Elegí una moneda o ingresá tu propio código.">
+              <Field label="Moneda *" hint="Elegí una moneda o ingresá tu propio código. No se puede cambiar mientras haya pagos registrados.">
                 <input
+                  disabled={!!quote.receivedPayments?.length}
                   list="currencies"
                   required
                   pattern="[A-Z0-9]{1,8}"
