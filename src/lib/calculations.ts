@@ -64,3 +64,10 @@ export function calculateAdvance(items: Item[], currency: string, percent = 0) {
   const advance = total.times(percent).div(100).toDecimalPlaces(fractionDigits(currency), Decimal.ROUND_HALF_UP);
   return { advance: advance.toNumber(), balance: total.minus(advance).toNumber() };
 }
+
+export function calculateReceived(items: Item[], currency: string, payments: { amount: number }[] = []) {
+  const total = new Decimal(calculate(items, currency).total);
+  const received = payments.reduce((sum, p) => sum.plus(p.amount), new Decimal(0)).toDecimalPlaces(fractionDigits(currency), Decimal.ROUND_HALF_UP);
+  const difference = total.minus(received);
+  return { received: received.toNumber(), pending: Decimal.max(0, difference).toNumber(), excess: Decimal.max(0, difference.negated()).toNumber() };
+}
