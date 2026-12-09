@@ -65,6 +65,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       id: crypto.randomUUID(),
       number: nextNumber(data),
       status: 'Draft',
+      receivedPayments: undefined,
       date: today(),
       validUntil: inDays(30),
       createdAt: new Date().toISOString(),
