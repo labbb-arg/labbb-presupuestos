@@ -10,6 +10,7 @@ import {
 } from '../src/lib/quotations';
 import { defaultData, parseBackup, readData, saveData, STORAGE_KEY } from '../src/lib/storage';
 import { MAX_UNIT_PRICE, quotationSchema } from '../src/types';
+import { quotationMessage, whatsappUrl } from '../src/lib/sharing';
 
 const line = () => ({
   ...newItem(),
@@ -177,5 +178,23 @@ describe('received payments', () => {
     expect(parseBackup(JSON.stringify(data))).toEqual(data);
     expect(quotationSchema.safeParse({ ...q, receivedPayments: [payment, payment] }).success).toBe(false);
     expect(quotationSchema.safeParse({ ...q, receivedPayments: [{ ...payment, amount: 0 }] }).success).toBe(false);
+  });
+});
+
+describe('customer-facing sharing', () => {
+  it('includes total and requested advance but excludes private fields', () => {
+    const q = { ...quote(), advancePercent: 30, receivedPayments: [{ id: crypto.randomUUID(), amount: 50, date: today(), note: 'PRIVATE_PAYMENT' }] };
+    const message = quotationMessage(q);
+    expect(message).toContain('64,76');
+    expect(message).toContain('19,43');
+    expect(message).toContain('45,33');
+    expect(message).not.toContain('PRIVATE_PAYMENT');
+    expect(message).not.toContain(q.customer.email);
+  });
+  it('encodes user text in a fixed HTTPS WhatsApp destination', () => {
+    const message = 'Seña & saldo? #1\n$100';
+    const url = new URL(whatsappUrl(message));
+    expect(url.origin).toBe('https://wa.me');
+    expect(url.searchParams.get('text')).toBe(message);
   });
 });
