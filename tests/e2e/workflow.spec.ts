@@ -205,3 +205,29 @@ test('production app can reload and create a quotation offline after first load'
   await page.reload();
   await expect(page.getByRole('article')).toContainText('Example Offline Customer');
 });
+
+test('requested advance recalculates, persists and appears in both printable templates', async ({ page }) => {
+  await page.goto('/#/quotations/new');
+  await page.getByLabel('Nombre del cliente *', { exact: true }).fill('Cliente de prueba');
+  await page.getByLabel('Ítem 1 nombre', { exact: true }).fill('Servicio');
+  await page.getByLabel('Ítem 1 precio unitario', { exact: true }).fill('150000');
+  await page.getByLabel('Seña solicitada (%)', { exact: true }).fill('30');
+  await expect(page.getByTestId('advance-amount')).toContainText('45.000,00');
+  await expect(page.getByTestId('advance-balance')).toContainText('105.000,00');
+  await page.getByLabel('Ítem 1 cantidad', { exact: true }).fill('2');
+  await expect(page.getByTestId('advance-amount')).toContainText('90.000,00');
+  await page.getByRole('button', { name: 'Guardar y previsualizar', exact: true }).first().click();
+  await page.reload();
+  for (const name of ['Clásica', 'Moderna']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(page.getByTestId('advance-balance')).toContainText('210.000,00');
+    await expect(page.getByRole('article')).toContainText('Seña solicitada');
+  }
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.getByTestId('advance-amount')).toBeVisible();
+  await page.emulateMedia({ media: 'screen' });
+  await page.getByRole('link', { name: 'Editar presupuesto', exact: true }).click();
+  await expect(page.getByLabel('Seña solicitada (%)', { exact: true })).toHaveValue('30');
+  await page.getByLabel('Seña solicitada (%)', { exact: true }).fill('0');
+  await expect(page.getByTestId('advance-amount')).toHaveCount(0);
+});
