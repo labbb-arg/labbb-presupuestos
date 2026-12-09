@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { calculate, fractionDigits, money } from '../src/lib/calculations';
+import { calculate, calculateAdvance, fractionDigits, money } from '../src/lib/calculations';
 import {
   newItem,
   newQuotation,
@@ -140,5 +140,26 @@ describe('storage failure handling', () => {
       throw new Error('quota');
     };
     expect(() => saveData(structuredClone(defaultData), 0)).toThrow('almacenamiento está lleno');
+  });
+});
+
+describe('requested advances', () => {
+  it('calculates the advance after discounts and tax, rounding to currency precision', () => {
+    expect(calculateAdvance([line()], 'ARS', 30)).toEqual({ advance: 19.43, balance: 45.33 });
+  });
+  it('supports zero and full advance and currencies without cents', () => {
+    expect(calculateAdvance([line()], 'ARS', 0)).toEqual({ advance: 0, balance: 64.76 });
+    expect(calculateAdvance([line()], 'ARS', 100)).toEqual({ advance: 64.76, balance: 0 });
+    expect(calculateAdvance([{ ...line(), quantity: 1, unitPrice: 101, discount: 0, tax: 0 }], 'JPY', 50)).toEqual({ advance: 51, balance: 50 });
+  });
+  it('rejects invalid percentages and accepts legacy backups', () => {
+    for (const percent of [-1, 101, NaN, Infinity]) {
+      expect(() => calculateAdvance([line()], 'ARS', percent)).toThrow();
+      expect(quotationSchema.safeParse({ ...quote(), advancePercent: percent }).success).toBe(false);
+    }
+    const old = withSavedQuotation(structuredClone(defaultData), quote());
+    expect(parseBackup(JSON.stringify(old))).toEqual(old);
+    const updated = withSavedQuotation(structuredClone(defaultData), { ...quote(), advancePercent: 30 });
+    expect(parseBackup(JSON.stringify(updated))).toEqual(updated);
   });
 });
