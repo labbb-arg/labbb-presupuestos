@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { calculate, calculateAdvance, fractionDigits, money } from '../src/lib/calculations';
+import { calculate, calculateAdvance, calculateReceived, fractionDigits, money } from '../src/lib/calculations';
 import {
   newItem,
   newQuotation,
@@ -161,5 +161,21 @@ describe('requested advances', () => {
     expect(parseBackup(JSON.stringify(old))).toEqual(old);
     const updated = withSavedQuotation(structuredClone(defaultData), { ...quote(), advancePercent: 30 });
     expect(parseBackup(JSON.stringify(updated))).toEqual(updated);
+  });
+});
+
+describe('received payments', () => {
+  it('separates received amounts, pending balances and excess', () => {
+    expect(calculateReceived([line()], 'ARS', [{ amount: 10.1 }, { amount: 20.2 }])).toEqual({ received: 30.3, pending: 34.46, excess: 0 });
+    expect(calculateReceived([line()], 'ARS', [{ amount: 64.76 }])).toEqual({ received: 64.76, pending: 0, excess: 0 });
+    expect(calculateReceived([line()], 'ARS', [{ amount: 70 }])).toEqual({ received: 70, pending: 0, excess: 5.24 });
+  });
+  it('preserves payment records in backups and rejects duplicate or nonpositive payments', () => {
+    const payment = { id: crypto.randomUUID(), amount: 30, date: today(), note: 'Seña' };
+    const q = { ...quote(), receivedPayments: [payment] };
+    const data = withSavedQuotation(structuredClone(defaultData), q);
+    expect(parseBackup(JSON.stringify(data))).toEqual(data);
+    expect(quotationSchema.safeParse({ ...q, receivedPayments: [payment, payment] }).success).toBe(false);
+    expect(quotationSchema.safeParse({ ...q, receivedPayments: [{ ...payment, amount: 0 }] }).success).toBe(false);
   });
 });
