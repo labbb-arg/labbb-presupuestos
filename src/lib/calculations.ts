@@ -55,3 +55,12 @@ export function money(amount: number, currency: string, unitPrice = false) {
     return `${currency} ${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: unitPrice ? 4 : 2 })}`;
   }
 }
+
+/** A requested advance is a quote term, not proof of payment. */
+export function calculateAdvance(items: Item[], currency: string, percent = 0) {
+  const total = new Decimal(calculate(items, currency).total);
+  if (!Number.isFinite(percent) || percent < 0 || percent > 100)
+    throw new Error('La seña debe estar entre 0 y 100 %.'); 
+  const advance = total.times(percent).div(100).toDecimalPlaces(fractionDigits(currency), Decimal.ROUND_HALF_UP);
+  return { advance: advance.toNumber(), balance: total.minus(advance).toNumber() };
+}
