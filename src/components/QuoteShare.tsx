@@ -15,7 +15,7 @@ export function QuoteShare({ quote }: { quote: Quotation }) {
     {open && <Modal title="Compartir presupuesto" onClose={() => setOpen(false)}>
       <p>Revisá el texto antes de abrir WhatsApp. Elegí el destinatario y adjuntá manualmente el PDF guardado. Abrir WhatsApp no confirma el envío.</p>
       <label className="field"><span>Mensaje para el cliente</span>
-        <textarea rows={9} maxLength={2000} value={message} onChange={e => setMessage(e.target.value)} />
+        <textarea aria-label="Mensaje para el cliente" rows={9} maxLength={2000} value={message} onChange={e => setMessage(e.target.value)} />
       </label>
       {notice && <p role="status">{notice}</p>}
       <div className="modal-actions">
