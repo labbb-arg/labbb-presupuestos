@@ -90,7 +90,7 @@ test('settings, logo, custom currency, saved snapshots, export and confirmed imp
   const previewUrl = page.url();
   await page.goto('/#/settings');
   const downloadEvent = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Exportar respaldo', exact: true }).click();
+  await page.getByRole('button', { name: 'Descargar copia de seguridad', exact: true }).click();
   const backup = await downloadEvent;
   const path = testInfo.outputPath('export.backup.json');
   await backup.saveAs(path);
@@ -102,7 +102,7 @@ test('settings, logo, custom currency, saved snapshots, export and confirmed imp
   await expect(page.getByRole('article')).not.toContainText('Example Business Two');
   await page.goto('/#/settings');
   await page.getByLabel('Importar archivo de respaldo', { exact: true }).setInputFiles(path);
-  await expect(page.getByRole('dialog')).toContainText('1 presupuestos');
+  await expect(page.getByRole('dialog')).toContainText('1 presupuesto');
   await page.getByRole('button', { name: 'Reemplazar e importar', exact: true }).click();
   await expect(page.getByLabel('Nombre del negocio', { exact: true })).toHaveValue('Example Business');
   await page.reload();
