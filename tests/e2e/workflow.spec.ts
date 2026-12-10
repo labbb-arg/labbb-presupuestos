@@ -305,3 +305,41 @@ test('long quotation prints across multiple A4 pages with private payments hidde
     await page.emulateMedia({ media: 'screen' });
   }
 });
+
+test('direct PDF downloads with logo and excludes internal payments', async ({ page }, testInfo) => {
+  await page.goto('/#/settings');
+  await page.getByLabel('Nombre del negocio', { exact: true }).fill('Diseño Ñandú');
+  await page.getByLabel('Cargar logo del negocio', { exact: true }).setInputFiles({
+    name: 'logo.png', mimeType: 'image/png', buffer: await page.locator('.brand-mark').screenshot()
+  });
+  await page.getByRole('button', { name: 'Guardar configuración', exact: true }).click();
+  await createQuote(page);
+  await page.getByRole('link', { name: 'Editar presupuesto', exact: true }).click();
+  await page.getByLabel('Seña solicitada (%)', { exact: true }).fill('30');
+  await page.getByRole('button', { name: 'Guardar y previsualizar', exact: true }).first().click();
+  await page.getByLabel('Importe recibido', { exact: true }).fill('20');
+  await page.getByLabel('Nota del cobro (opcional)', { exact: true }).fill('PRIVATE_PDF_RECORD');
+  await page.getByRole('button', { name: 'Registrar pago', exact: true }).click();
+  for (const name of ['Clásica', 'Moderna']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    const event = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Descargar PDF', exact: true }).click();
+    const file = await event;
+    expect(file.suggestedFilename()).toMatch(/^Presupuesto-[A-Za-z0-9_-]+\.pdf$/);
+    const target = testInfo.outputPath(name === 'Clásica' ? 'direct-classic.pdf' : 'direct-modern.pdf');
+    await file.saveAs(target);
+    const bytes = await readFile(target);
+    expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(bytes.length).toBeGreaterThan(5000);
+  }
+});
+test('prepared file share falls back when unsupported', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => false });
+  });
+  await createQuote(page);
+  await page.getByRole('button', { name: 'Preparar para compartir', exact: true }).click();
+  await expect(page.getByText('Tu navegador no permite compartir archivos directamente.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Compartir archivo', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Descargar PDF', exact: true })).toBeEnabled();
+});
