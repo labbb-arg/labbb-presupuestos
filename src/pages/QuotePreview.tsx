@@ -4,6 +4,7 @@ import { useStore } from '../store';
 import { statuses, type Quotation } from '../types';
 import { PageHeader, StatusBadge, statusLabels } from '../components/ui';
 import { QuoteShare } from '../components/QuoteShare';
+import { PdfActions } from '../components/PdfActions';
 import { PaymentTracker } from '../components/PaymentTracker';
 import { QuoteDocument } from '../components/QuoteDocument';
 import { effectiveStatus } from '../lib/quotations';
@@ -67,6 +68,7 @@ export function QuotePreview() {
             Imprimir o guardar PDF
           </button>
         </PageHeader>
+        <PdfActions key={JSON.stringify(quote)} quote={quote} />
         <div className="preview-toolbar">
           <div className="preview-status">
             <StatusBadge status={effectiveStatus(quote)} />
