@@ -32,7 +32,9 @@ export function readData(): Database {
   const raw = localStorage.getItem(STORAGE_KEY);
   return raw ? parseBackup(raw) : structuredClone(defaultData);
 }
-export function saveData(data: Database, expectedRevision: number, recover = false): Database {
+export function saveData(data: Database, expectedRevision: number, recover = false, expectedRaw?: string | null): Database {
+  if (expectedRaw !== undefined && localStorage.getItem(STORAGE_KEY) !== expectedRaw)
+    throw new Error('Los datos cambiaron en otra pestaña. Recargá antes de guardar para evitar sobrescribirlos.');
   if (!recover && readData().revision !== expectedRevision)
     throw new Error('Los datos cambiaron en otra pestaña. Recargá antes de guardar para evitar sobrescribirlos.');
   const parsed = databaseSchema.parse({ ...data, revision: expectedRevision + 1 });
