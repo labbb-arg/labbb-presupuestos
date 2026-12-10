@@ -11,8 +11,18 @@ export function DataTools({ onImported }: { onImported: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<Database | null>(null);
   const [error, setError] = useState('');
+  const [restoreAcknowledged, setRestoreAcknowledged] = useState(false);
+  const [restoreBackupError, setRestoreBackupError] = useState('');
+  function downloadCurrent() {
+    const original = storageError ? localStorage.getItem(STORAGE_KEY) : JSON.stringify(data, null, 2);
+    if (!original) throw new Error('No hay datos originales disponibles para descargar.');
+    downloadText(original, `labbb-presupuestos-${today()}.backup.json`);
+  }
   async function readFile(file?: File) {
     setError('');
+    setPending(null);
+    setRestoreAcknowledged(false);
+    setRestoreBackupError('');
     if (!file) return;
     try {
       if (file.size > 15000000) throw new Error('El respaldo es demasiado grande. El máximo es 15 MB.');
@@ -40,12 +50,7 @@ export function DataTools({ onImported }: { onImported: () => void }) {
             className="btn"
             onClick={() => {
               try {
-                downloadText(
-                  storageError
-                    ? localStorage.getItem(STORAGE_KEY) || '{}'
-                    : JSON.stringify(data, null, 2),
-                  `quotations-${today()}.backup.json`,
-                );
+                downloadCurrent();
                 notify('Copia preparada. Revisá las descargas de tu dispositivo.');
               } catch {
                 setError('El almacenamiento del navegador no está disponible.');
@@ -84,6 +89,13 @@ export function DataTools({ onImported }: { onImported: () => void }) {
             Este respaldo contiene <strong>{pending.quotations.length} {pending.quotations.length === 1 ? 'presupuesto' : 'presupuestos'}</strong>. La importación reemplazará tus <strong>{data.quotations.length} {data.quotations.length === 1 ? 'presupuesto actual' : 'presupuestos actuales'}</strong>, los datos del negocio y las preferencias. También se perderán los cambios de configuración sin guardar.
           </p>
           <p>Descargá primero una copia de tus datos actuales si querés conservarlos.</p>
+          <button type="button" className="btn" onClick={() => {
+            setRestoreBackupError('');
+            try { downloadCurrent(); notify('Copia preparada. Verificá que esté en tus descargas antes de continuar.'); }
+            catch (e) { setRestoreBackupError(e instanceof Error ? e.message : 'No se pudo preparar la copia.'); }
+          }}><Download size={17} /> Descargar datos actuales antes de restaurar</button>
+          {restoreBackupError && <p role="alert">{restoreBackupError}</p>}
+          <label><input type="checkbox" checked={restoreAcknowledged} onChange={e => setRestoreAcknowledged(e.target.checked)} /> Entiendo que la restauración reemplaza los datos actuales y que puedo perderlos si no guardé una copia.</label>
           <div className="modal-actions">
             <button type="button" className="btn" onClick={() => setPending(null)}>
               Cancelar
@@ -91,7 +103,9 @@ export function DataTools({ onImported }: { onImported: () => void }) {
             <button
               type="button"
               className="btn btn-primary"
+              disabled={!restoreAcknowledged}
               onClick={() => {
+                if (!restoreAcknowledged) return;
                 if (commit(pending, !!storageError)) {
                   setPending(null);
                   onImported();
