@@ -70,6 +70,41 @@ jobs:
           curl -fsSL --max-time 30 https://raw.githubusercontent.com/googlefonts/roboto-classic/main/OFL.txt -o review-notices/Roboto-upstream-OFL.txt
           grep -q 'SIL OPEN FONT LICENSE' review-notices/Roboto-upstream-OFL.txt
           head -12 review-notices/Roboto-upstream-OFL.txt
+          sha256sum review-notices/Roboto-upstream-OFL.txt
+          echo '---ROBOTO_OFL_START---'
+          cat review-notices/Roboto-upstream-OFL.txt
+          echo '---ROBOTO_OFL_END---'
+          pnpm list --prod --depth Infinity --json > review-notices/production-tree.json
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          root = Path('review-notices')
+          tree = json.loads((root/'production-tree.json').read_text())
+          packages = {}
+          def visit(node):
+              for key in ('dependencies','optionalDependencies'):
+                  for name, child in node.get(key, {}).items():
+                      version = child.get('version')
+                      path = child.get('path')
+                      if path and version:
+                          packages[(name,version)] = path
+                      visit(child)
+          for node in tree: visit(node)
+          assert any(name == 'pdfmake' and version == '0.3.16' for name,version in packages)
+          missing = []
+          blocks = [('Original application', (root/'original-application.txt').read_text()), ('Roboto font software', (root/'Roboto-upstream-OFL.txt').read_text())]
+          for (name,version), path in sorted(packages.items()):
+              p = Path(path)
+              files = sorted(f for f in p.iterdir() if f.is_file() and f.name.lower().startswith(('license','licence','notice','copying','copyright')))
+              if not files:
+                  missing.append(name+'@'+version)
+              for f in files:
+                  blocks.append((name+'@'+version+' / '+f.name, f.read_text(errors='replace')))
+          print('Production dependency versions:', len(packages))
+          print('Missing standalone license files:', missing)
+          (root/'production-notices.txt').write_text('\n\n'.join(title+'\n'+'='*60+'\n'+body for title,body in blocks))
+          (root/'production-missing.json').write_text(json.dumps(missing, indent=2))
+          PY
       - name: Preserve license review files
         if: always()
         uses: actions/upload-artifact@v4
