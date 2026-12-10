@@ -103,6 +103,8 @@ test('settings, logo, custom currency, saved snapshots, export and confirmed imp
   await page.goto('/#/settings');
   await page.getByLabel('Importar archivo de respaldo', { exact: true }).setInputFiles(path);
   await expect(page.getByRole('dialog')).toContainText('1 presupuesto');
+  await expect(page.getByRole('button', { name: 'Reemplazar e importar', exact: true })).toBeDisabled();
+  await page.getByRole('checkbox', { name: /Entiendo que la restauración/ }).check();
   await page.getByRole('button', { name: 'Reemplazar e importar', exact: true }).click();
   await expect(page.getByLabel('Nombre del negocio', { exact: true })).toHaveValue('Example Business');
   await page.reload();
