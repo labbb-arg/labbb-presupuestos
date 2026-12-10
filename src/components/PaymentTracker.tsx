@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { calculateReceived, fractionDigits, money } from '../lib/calculations';
 import { displayDate, today } from '../lib/quotations';
-import { quotationSchema, type Quotation } from '../types';
+import { quotationSchema, maxPaymentAmount, type Quotation } from '../types';
 import { Field, Modal } from './ui';
 
 export function PaymentTracker({ quote, onSave }: { quote: Quotation; onSave: (patch: Partial<Quotation>) => boolean }) {
@@ -17,13 +17,13 @@ export function PaymentTracker({ quote, onSave }: { quote: Quotation; onSave: (p
     setError('');
     const value = Number(amount);
     const precision = fractionDigits(quote.currency);
-    if (!Number.isFinite(value) || value <= 0 || value > 1e15 || Number(value.toFixed(precision)) !== value || date > today()) {
+    if (!Number.isFinite(value) || value <= 0 || value > maxPaymentAmount(quote.currency) || Number(value.toFixed(precision)) !== value || date > today()) {
       setError('Ingresá un importe positivo con la precisión de la moneda y una fecha no futura.');
       return;
     }
     const receivedPayments = [...payments, { id: crypto.randomUUID(), amount: value, date, note: note.trim() }];
     if (!quotationSchema.safeParse({ ...quote, receivedPayments }).success) {
-      setError('No se pudo registrar el pago. Revisá los datos y el límite de 500 pagos.');
+      setError('No se pudo registrar el pago. Revisá la fecha, la precisión de la moneda, el límite acumulado de importes y el máximo de 500 pagos.');
       return;
     }
     if (onSave({ receivedPayments })) {
@@ -43,7 +43,7 @@ export function PaymentTracker({ quote, onSave }: { quote: Quotation; onSave: (p
       <form onSubmit={submit}>
         <div className="form-grid cols-2">
           <Field label="Importe recibido">
-            <input type="number" required min={10 ** -fractionDigits(quote.currency)} max="1000000000000000" step={10 ** -fractionDigits(quote.currency)} value={amount} onChange={e => setAmount(e.target.value)} />
+            <input type="number" required min={10 ** -fractionDigits(quote.currency)} max={maxPaymentAmount(quote.currency)} step={10 ** -fractionDigits(quote.currency)} value={amount} onChange={e => setAmount(e.target.value)} />
           </Field>
           <Field label="Fecha de cobro">
             <input type="date" required max={today()} value={date} onChange={e => setDate(e.target.value)} />
