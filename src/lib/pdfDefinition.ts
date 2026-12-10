@@ -2,14 +2,14 @@ import type { Quotation } from '../types';
 import { calculate, calculateAdvance, money } from './calculations';
 import { displayDate } from './quotations';
 
-export function pdfDefinition(q: Quotation) {
+export function pdfDefinition(q: Quotation, logo?: string) {
   const t = calculate(q.items, q.currency);
   const m = (n: number, unit = false) => money(n, q.currency, unit);
   const classic = q.template === 'classic';
   const ink = classic ? '#242a30' : '#20314e';
   const advance = q.advancePercent ? calculateAdvance(q.items, q.currency, q.advancePercent) : null;
   const body = [
-    ['Ítem / Descripción', 'Cantidad', 'Precio unitario', 'Desc. %', 'Imp. %', 'Total'].map(text => ({ text, bold: true, color: ink })),
+    ['Ítem / Descripción', 'Cantidad', 'Precio unitario', 'Desc. %', 'Imp. %', 'Total'].map(text => ({ text, bold: true, color: classic ? ink : '#ffffff', ...(classic ? {} : { fillColor: ink }) })),
     ...q.items.map((item, i) => [
       { text: [ { text: item.name, bold: true }, item.description ? '\n' + item.description : '' ] },
       { text: item.quantity.toLocaleString('es-AR', {maximumFractionDigits: 3}) + ' ' + item.unit },
@@ -24,6 +24,7 @@ export function pdfDefinition(q: Quotation) {
     ...(advance ? [['Seña solicitada (' + q.advancePercent + ' %)', m(advance.advance)], ['Saldo después de la seña', m(advance.balance)]] : []),
   ];
   const content = [
+    ...(logo ? [{ image: logo, fit: [130, 70], margin: [0, 0, 0, 10] }] : []),
     { text: q.business.name || 'Nombre de tu negocio', fontSize: 18, bold: true, color: ink },
     { text: [q.business.address, q.business.email, q.business.phone, q.business.website].filter(Boolean).join('\n'), margin: [0, 4, 0, 12] },
     { text: 'PRESUPUESTO ' + q.number, fontSize: 18, bold: true, color: ink },
