@@ -117,6 +117,34 @@ jobs:
           (root/'production-notices.txt').write_text('\n\n'.join(title+'\n'+'='*60+'\n'+body for title,body in blocks))
           (root/'production-missing.json').write_text(json.dumps(missing, indent=2))
           PY
+      - name: Retrieve upstream notices for missing packages
+        run: |
+          for pkg in brotli dfa; do
+            repo="$pkg"
+            if [ "$pkg" = brotli ]; then repo=brotli.js; fi
+            found=0
+            for ref in v$( [ "$pkg" = brotli ] && echo 2.2.0 || echo 2.0.0 ) $( [ "$pkg" = brotli ] && echo 2.2.0 || echo 2.0.0 ) master main; do
+              for name in LICENSE LICENSE.txt LICENSE.md; do
+                url="https://raw.githubusercontent.com/devongovett/$repo/$ref/$name"
+                if curl -fsSL --max-time 15 "$url" -o "review-notices/$pkg-upstream.txt"; then
+                  echo "NOTICE_SOURCE $pkg $url"
+                  cat "review-notices/$pkg-upstream.txt"
+                  found=1
+                  break 2
+                fi
+              done
+            done
+            if [ "$found" = 0 ]; then echo "NOTICE_NOT_FOUND $pkg"; fi
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          for p in Path('node_modules/.pnpm').glob('brotli@*/node_modules/brotli/dec/*.js'):
+              text = p.read_text(errors='replace')
+              for notice in re.findall(r'/\*.*?\*/',text,re.S):
+                  if 'Copyright' in notice:
+                      print('BROTLI_EMBEDDED_NOTICE', p.name, notice)
+          PY
       - name: Preserve license review files
         if: always()
         uses: actions/upload-artifact@v4
