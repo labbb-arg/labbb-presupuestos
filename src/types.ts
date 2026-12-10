@@ -1,4 +1,15 @@
 import { z } from 'zod';
+import Decimal from 'decimal.js';
+import { fractionDigits } from './lib/calculations';
+
+export const MAX_PAYMENT_MINOR_UNITS = 100_000_000_000_000;
+export function maxPaymentAmount(currency: string) {
+  return MAX_PAYMENT_MINOR_UNITS / 10 ** fractionDigits(currency);
+}
+function localToday() {
+  const d = new Date();
+  return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
+}
 
 export const MAX_UNIT_PRICE = 100_000_000;
 
@@ -73,6 +84,12 @@ export const quotationSchema = z
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
   })
+  .refine((q) => {
+    const precision = fractionDigits(q.currency);
+    const payments = q.receivedPayments ?? [];
+    return payments.every(p => p.date <= localToday() && new Decimal(p.amount).decimalPlaces() <= precision)
+      && payments.reduce((sum,p) => sum.plus(p.amount), new Decimal(0)).lte(maxPaymentAmount(q.currency));
+  }, { path: ['receivedPayments'], message: 'Los cobros deben tener fecha no futura, precisión válida y respetar el límite acumulado de la moneda.' })
   .refine((q) => new Set((q.receivedPayments ?? []).map(p => p.id)).size === (q.receivedPayments ?? []).length, { message: 'Hay pagos duplicados.' })
   .refine((q) => q.validUntil >= q.date, {
     path: ['validUntil'],
