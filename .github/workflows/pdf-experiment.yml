@@ -46,6 +46,33 @@ jobs:
           assert text.count('Concepto') > 1, 'Repeated table header missing'
           print('PDF text extraction checks passed')
           PY
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Browser regression tests
+        run: pnpm run test:e2e
+      - name: Inspect direct-download PDF files
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          from pathlib import Path
+          files = list(Path('test-results').rglob('direct-*.pdf'))
+          assert len(files) == 2, files
+          for file in files:
+              text = subprocess.check_output(['pdftotext', '-layout', str(file), '-'], text=True)
+              for token in ['Diseño Ñandú', '100,00', '30,00', '70,00', 'No válido como factura']:
+                  assert token in text, (file, token)
+              assert 'PRIVATE_PDF_RECORD' not in text
+              images = subprocess.check_output(['pdfimages', '-list', str(file)], text=True)
+              assert len(images.splitlines()) > 2, 'Logo missing'
+          print('Direct PDF content and logo checks passed')
+          PY
+      - name: Preserve browser test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-pdf-test-results
+          path: test-results
+          retention-days: 7
       - name: Preserve sample PDF
         if: success()
         uses: actions/upload-artifact@v4
