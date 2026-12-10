@@ -30,6 +30,21 @@ jobs:
         run: |
           find -L node_modules/pdfmake -maxdepth 4 -type f \( -iname '*license*' -o -iname '*notice*' -o -iname '*roboto*' \) | head -80
           cat node_modules/pdfmake/LICENSE
+      - name: Inspect exact font metadata and bundled notices
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-fonttools
+          python3 - <<'PY'
+          from pathlib import Path
+          from fontTools.ttLib import TTFont
+          for p in sorted(Path('node_modules/pdfmake/build/fonts/Roboto').glob('*.ttf')):
+              print('FONT', p.name)
+              font = TTFont(p)
+              for n in sorted({(n.nameID,n.toUnicode()) for n in font['name'].names if n.nameID in (0,5,8,13,14)}):
+                  print(n)
+          PY
+          find -L node_modules/pdfmake/build -maxdepth 2 -type f -iname '*license*'
+          head -c 2000 node_modules/pdfmake/build/pdfmake.js
       - name: Generate real PDF smoke test
         run: node experiments/pdf-smoke.mjs
       - name: Check extracted PDF content
