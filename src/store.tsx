@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useRef, type ReactNode } from 'react';
 import type { Database, Quotation } from './types';
 import { defaultData, readData, saveData, STORAGE_KEY } from './lib/storage';
 import { inDays, nextNumber, today, withSavedQuotation } from './lib/quotations';
@@ -15,16 +15,20 @@ type AppState = {
 const AppContext = createContext<AppState | null>(null);
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [initial] = useState(() => {
+    let raw: string | null | undefined;
     try {
-      return { data: readData(), error: '' };
+      raw = localStorage.getItem(STORAGE_KEY);
+      return { data: readData(), error: '', raw };
     } catch {
       return {
         data: structuredClone(defaultData),
+        raw,
         error:
           'No se pudieron leer los datos guardados. No se sobrescribieron los datos originales. Exportalos para intentar recuperarlos o importá un respaldo válido desde Configuración.',
       };
     }
   });
+  const rawSnapshot = useRef(initial.raw);
   const [data, setData] = useState(initial.data);
   const [storageError, setStorageError] = useState(initial.error);
   const [notice, notify] = useState('');
@@ -48,7 +52,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return false;
     }
     try {
-      setData(saveData(next, data.revision, recovery));
+      if (rawSnapshot.current === undefined) throw new Error('No se pudo verificar el almacenamiento original. Recargá antes de continuar.');
+      const saved = saveData(next, data.revision, recovery, rawSnapshot.current);
+      rawSnapshot.current = JSON.stringify(saved);
+      setData(saved);
       setStorageError('');
       return true;
     } catch (error) {
