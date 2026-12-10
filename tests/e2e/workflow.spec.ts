@@ -386,3 +386,32 @@ test('imports between isolated browser contexts without losing local quotes or s
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('quotation-manager:v1')!).quotations.length)).toBe(2);
   } finally { await remote.close(); }
 });
+
+test('stale browser tab cannot overwrite newer business settings', async ({ page, context }) => {
+  await page.goto('/#/settings');
+  const second = await context.newPage();
+  await second.goto(page.url());
+  try {
+    await expect(second.getByLabel('Nombre del negocio', { exact: true })).toHaveValue('');
+    await page.getByLabel('Nombre del negocio', { exact: true }).fill('Current business');
+    await page.getByRole('button', { name: 'Guardar configuración', exact: true }).click();
+    await expect(second.getByText('Los datos cambiaron en otra pestaña.', { exact: false })).toBeVisible();
+    await second.getByLabel('Nombre del negocio', { exact: true }).fill('Stale business');
+    await second.getByRole('button', { name: 'Guardar configuración', exact: true }).click();
+    await expect(second.getByText('Recargá antes de guardar para evitar sobrescribirlos.', { exact: false })).toBeVisible();
+    await second.reload();
+    await expect(second.getByLabel('Nombre del negocio', { exact: true })).toHaveValue('Current business');
+  } finally { await second.close(); }
+});
+test('corrupt local data can be exported unchanged before explicit recovery', async ({ page }, testInfo) => {
+  await page.goto('/#/settings');
+  await page.evaluate(() => localStorage.setItem('quotation-manager:v1', 'broken original data'));
+  await page.reload();
+  const event = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Exportar datos originales', exact: true }).click();
+  const file = await event;
+  const path = testInfo.outputPath('corrupt-original.json');
+  await file.saveAs(path);
+  expect(await readFile(path, 'utf8')).toBe('broken original data');
+  expect(await page.evaluate(() => localStorage.getItem('quotation-manager:v1'))).toBe('broken original data');
+});
