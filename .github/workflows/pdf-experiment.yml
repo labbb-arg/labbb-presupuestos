@@ -67,7 +67,7 @@ jobs:
                           shutil.copyfile(f, dest)
           print('Collected license files:', len(list(out.iterdir())))
           PY
-          curl -fsSL --max-time 30 https://raw.githubusercontent.com/googlefonts/roboto-classic/main/OFL.txt -o review-notices/Roboto-upstream-OFL.txt
+          cp licenses/Roboto-OFL.txt review-notices/Roboto-upstream-OFL.txt
           grep -q 'SIL OPEN FONT LICENSE' review-notices/Roboto-upstream-OFL.txt
           head -12 review-notices/Roboto-upstream-OFL.txt
           sha256sum review-notices/Roboto-upstream-OFL.txt
@@ -102,6 +102,18 @@ jobs:
                   blocks.append((name+'@'+version+' / '+f.name, f.read_text(errors='replace')))
           print('Production dependency versions:', len(packages))
           print('Missing standalone license files:', missing)
+          for name, version in sorted(packages):
+              if name+'@'+version in missing:
+                  p = Path(packages[(name,version)])
+                  meta = json.loads((p/'package.json').read_text())
+                  print('MISSING_NOTICE_METADATA', json.dumps({k:meta.get(k) for k in ('name','version','license','repository','author','gitHead')}))
+                  for f in p.rglob('*'):
+                      if f.is_file() and f.suffix.lower() in ('.js','.md','.txt','.c','.h'):
+                          try:
+                              lines = f.read_text(errors='replace').splitlines()
+                              hits = [line[:300] for line in lines if 'copyright' in line.lower() or 'permission is hereby granted' in line.lower() or 'redistribution and use' in line.lower()]
+                              if hits: print('NOTICE_CANDIDATE', str(f.relative_to(p)), hits[:6])
+                          except OSError: pass
           (root/'production-notices.txt').write_text('\n\n'.join(title+'\n'+'='*60+'\n'+body for title,body in blocks))
           (root/'production-missing.json').write_text(json.dumps(missing, indent=2))
           PY
