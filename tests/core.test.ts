@@ -10,6 +10,7 @@ import {
 } from '../src/lib/quotations';
 import { defaultData, parseBackup, readData, saveData, STORAGE_KEY } from '../src/lib/storage';
 import { MAX_UNIT_PRICE, quotationSchema } from '../src/types';
+import { planQuotationImport } from '../src/lib/importQuotations';
 import { quotationMessage, whatsappUrl } from '../src/lib/sharing';
 
 const line = () => ({
@@ -196,5 +197,49 @@ describe('customer-facing sharing', () => {
     const url = new URL(whatsappUrl(message));
     expect(url.origin).toBe('https://wa.me');
     expect(url.searchParams.get('text')).toBe(message);
+  });
+});
+
+describe('non-destructive quotation imports', () => {
+  const db = (...quotations: ReturnType<typeof quote>[]) => ({ ...structuredClone(defaultData), quotations });
+  it('adds new records and preserves local configuration and original objects', () => {
+    const q = quote();
+    const incoming = { ...quote(), number: 'OTHER-001' };
+    const current = { ...db(q), business: { ...defaultData.business, name: 'Local' } };
+    const source = { ...db(incoming), business: { ...defaultData.business, name: 'Remote' } };
+    const result = planQuotationImport(current, source);
+    expect(result.added).toBe(1);
+    expect(result.data.quotations).toHaveLength(2);
+    expect(result.data.business.name).toBe('Local');
+    expect(current.quotations).toEqual([q]);
+    expect(source.quotations).toEqual([incoming]);
+  });
+  it('skips an identical quote on repeated import', () => {
+    const q = quote();
+    const result = planQuotationImport(db(q), db(structuredClone(q)));
+    expect(result.identical).toBe(1);
+    expect(result.data.quotations).toEqual([q]);
+  });
+  it('requires an explicit choice for changed versions and retains selected payments', () => {
+    const q = quote();
+    const incoming = { ...q, notes: 'Changed', receivedPayments: [{ id: crypto.randomUUID(), amount: 30, date: today(), note: 'Seña' }] };
+    expect(planQuotationImport(db(q), db(incoming)).unresolved).toHaveLength(1);
+    expect(planQuotationImport(db(q), db(incoming), { [q.id]: 'keep' }).data.quotations[0]).toEqual(q);
+    const result = planQuotationImport(db(q), db(incoming), { [q.id]: 'incoming' });
+    expect(result.unresolved).toHaveLength(0);
+    expect(result.data.quotations[0]).toEqual(incoming);
+  });
+  it('preserves local numbering and assigns unique alternatives without using reserved numbers', () => {
+    const q = quote();
+    const another = { ...quote(), number: q.number.toLowerCase() };
+    const reserved = { ...quote(), number: another.number + '-IMP-1' };
+    const result = planQuotationImport(db(q), db(another, reserved));
+    expect(result.renumbered).toEqual([{ id: another.id, original: another.number, assigned: another.number + '-IMP-2' }]);
+    expect(result.data.quotations.find(x => x.id === q.id)?.number).toBe(q.number);
+    expect(new Set(result.data.quotations.map(x => x.number.toLowerCase())).size).toBe(3);
+  });
+  it('rejects imported numbers outside the supported sequence range', () => {
+    const incoming = { ...quote(), number: 'QT-2026-999999999999999999999' };
+    expect(() => planQuotationImport(db(), db(incoming))).toThrow('numeración importada');
   });
 });
