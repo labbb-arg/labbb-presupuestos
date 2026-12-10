@@ -45,6 +45,38 @@ jobs:
           PY
           find -L node_modules/pdfmake/build -maxdepth 2 -type f -iname '*license*'
           head -c 2000 node_modules/pdfmake/build/pdfmake.js
+      - name: Collect original dependency license notices
+        run: |
+          mkdir -p review-notices
+          cp LICENSE review-notices/original-application.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          import shutil
+          root = Path('node_modules/.pnpm')
+          out = Path('review-notices')
+          for pkg in root.glob('*/node_modules/*'):
+              candidates = list(pkg.iterdir()) if pkg.name.startswith('@') and pkg.is_dir() else [pkg]
+              for p in candidates:
+                  if p.is_symlink() or not (p/'package.json').is_file(): continue
+                  meta = json.loads((p/'package.json').read_text())
+                  name = meta['name'].replace('/', '__')
+                  for f in p.iterdir():
+                      if f.is_file() and f.name.lower().startswith(('license','licence','notice','copying','copyright')):
+                          dest = out / (name+'-'+meta['version']+'-'+f.name)
+                          shutil.copyfile(f, dest)
+          print('Collected license files:', len(list(out.iterdir())))
+          PY
+          curl -fsSL --max-time 30 https://raw.githubusercontent.com/googlefonts/roboto-classic/main/OFL.txt -o review-notices/Roboto-upstream-OFL.txt
+          grep -q 'SIL OPEN FONT LICENSE' review-notices/Roboto-upstream-OFL.txt
+          head -12 review-notices/Roboto-upstream-OFL.txt
+      - name: Preserve license review files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: third-party-license-review
+          path: review-notices
+          retention-days: 7
       - name: Generate real PDF smoke test
         run: node experiments/pdf-smoke.mjs
       - name: Check extracted PDF content
