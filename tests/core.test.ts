@@ -9,7 +9,7 @@ import {
   effectiveStatus,
 } from '../src/lib/quotations';
 import { defaultData, parseBackup, readData, saveData, STORAGE_KEY } from '../src/lib/storage';
-import { MAX_UNIT_PRICE, quotationSchema } from '../src/types';
+import { MAX_UNIT_PRICE, maxPaymentAmount, quotationSchema } from '../src/types';
 import { planQuotationImport } from '../src/lib/importQuotations';
 import { quotationMessage, whatsappUrl } from '../src/lib/sharing';
 
@@ -241,5 +241,40 @@ describe('non-destructive quotation imports', () => {
   it('rejects imported numbers outside the supported sequence range', () => {
     const incoming = { ...quote(), number: 'QT-2026-999999999999999999999' };
     expect(() => planQuotationImport(db(), db(incoming))).toThrow('numeración importada');
+  });
+});
+
+describe('payment validation consistency and legacy backup safety', () => {
+  const payment = (amount: number, date = today()) => ({id: crypto.randomUUID(), amount, date, note: ''});
+  it('rejects fractional amounts incompatible with the currency', () => {
+    for (const [currency,amount] of [['ARS', 1.001], ['JPY', 1.5], ['KWD', 1.0001]] as const) {
+      expect(quotationSchema.safeParse({...quote(), currency, receivedPayments:[payment(amount)]}).success).toBe(false);
+    }
+    expect(quotationSchema.safeParse({...quote(), currency:'KWD', receivedPayments:[payment(1.001)]}).success).toBe(true);
+  });
+  it('rejects future payment dates in imported backups', () => {
+    const q = {...quote(), receivedPayments:[payment(20,'9999-12-31')]};
+    expect(() => parseBackup(JSON.stringify(withSavedQuotation(structuredClone(defaultData),q)))).toThrow('Respaldo inválido');
+  });
+  it('enforces cumulative payment limits with decimal arithmetic', () => {
+    const max = maxPaymentAmount('ARS');
+    expect(max).toBe(1000000000000);
+    expect(quotationSchema.safeParse({...quote(), receivedPayments:[payment(max-0.01),payment(0.01)]}).success).toBe(true);
+    expect(quotationSchema.safeParse({...quote(), receivedPayments:[payment(max),payment(0.01)]}).success).toBe(false);
+  });
+  it('round-trips legacy records with absent or valid payment fields without mutation', () => {
+    for (const q of [quote(), {...quote(),receivedPayments:[payment(0.01),payment(30.25)]}]) {
+      const d = withSavedQuotation(structuredClone(defaultData),q);
+      expect(parseBackup(JSON.stringify(d))).toEqual(d);
+    }
+  });
+  it('preserves original data on invalid legacy payment records instead of silently rounding', () => {
+    const d = withSavedQuotation(structuredClone(defaultData), {...quote(),receivedPayments:[payment(1.001)]});
+    const original = JSON.stringify(d);
+    let raw = original;
+    Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>raw,setItem:(_key:string,value:string)=>{raw=value;}}});
+    expect(() => readData()).toThrow();
+    expect(() => saveData(structuredClone(defaultData),0)).toThrow();
+    expect(raw).toBe(original);
   });
 });
