@@ -1,0 +1,48 @@
+import { DatabaseSync } from 'node:sqlite';
+
+// Use a private, dedicated local directory outside the web root in production.
+export function openLicenseRepository(filename) {
+  const db = new DatabaseSync(filename);
+  db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = FULL;');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS licenses (
+      id TEXT PRIMARY KEY NOT NULL,
+      payment_reference TEXT NOT NULL UNIQUE,
+      activation_hash TEXT NOT NULL UNIQUE,
+      activation_expires INTEGER NOT NULL,
+      redeemed_at INTEGER,
+      revoked_at INTEGER
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS sessions (
+      session_hash TEXT PRIMARY KEY NOT NULL,
+      license_id TEXT NOT NULL REFERENCES licenses(id),
+      expires INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS sessions_license ON sessions(license_id);
+  `);
+  const issue = db.prepare('INSERT INTO licenses (id,payment_reference,activation_hash,activation_expires) VALUES (?,?,?,?)');
+  const claim = db.prepare('UPDATE licenses SET redeemed_at=? WHERE activation_hash=? AND redeemed_at IS NULL AND revoked_at IS NULL AND activation_expires>? RETURNING id');
+  const sessionInsert = db.prepare('INSERT INTO sessions (session_hash,license_id,expires) VALUES (?,?,?)');
+  const verify = db.prepare('SELECT 1 AS active FROM sessions s JOIN licenses l ON l.id=s.license_id WHERE s.session_hash=? AND s.expires>? AND l.revoked_at IS NULL');
+  const revoke = db.prepare('UPDATE licenses SET revoked_at=? WHERE id=? AND revoked_at IS NULL');
+  return {
+    issue(record) {
+      issue.run(record.id, record.paymentReference, record.activationHash, record.activationExpires);
+    },
+    redeemAtomically(hash, session, at) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const row = claim.get(at, hash, at);
+        if (row) sessionInsert.run(session.sessionHash, row.id, session.expires);
+        db.exec('COMMIT');
+        return row?.id ?? null;
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    },
+    isSessionActive(hash, at) { return Boolean(verify.get(hash, at)); },
+    revoke(id, at) { revoke.run(at, id); },
+    close() { db.close(); }
+  };
+}
