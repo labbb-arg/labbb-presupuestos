@@ -32,7 +32,7 @@ export function DataTools({ onImported }: { onImported: () => void }) {
       </div>
       <div className="backup-content">
         <p>
-          Tus datos se guardan en este navegador. Exportá un respaldo antes de borrar los datos del navegador o cambiar de dispositivo. El archivo contiene tus presupuestos, datos del negocio, logo y preferencias.
+          Tus datos se guardan únicamente en este navegador y perfil. No se sincronizan entre dispositivos. Si borrás los datos del navegador, usás navegación privada o perdés acceso al dispositivo, podrías perder tus presupuestos. Labbb no puede recuperarlos sin una copia de seguridad que conserves. El archivo incluye presupuestos, clientes, cobros registrados, datos del negocio, logo y preferencias.
         </p>
         <div className="backup-buttons">
           <button
@@ -46,18 +46,18 @@ export function DataTools({ onImported }: { onImported: () => void }) {
                     : JSON.stringify(data, null, 2),
                   `quotations-${today()}.backup.json`,
                 );
-                notify('Respaldo descargado.');
+                notify('Copia preparada. Revisá las descargas de tu dispositivo.');
               } catch {
                 setError('El almacenamiento del navegador no está disponible.');
               }
             }}
           >
             <Download size={17} />
-            {storageError ? 'Exportar datos originales' : 'Exportar respaldo'}
+            {storageError ? 'Exportar datos originales' : 'Descargar copia de seguridad'}
           </button>
           <button type="button" className="btn" onClick={() => input.current?.click()}>
             <Upload size={17} />
-            Importar respaldo
+            Restaurar copia de seguridad
           </button>
           <input
             ref={input}
@@ -70,7 +70,7 @@ export function DataTools({ onImported }: { onImported: () => void }) {
           />
         </div>
         <small>
-          La importación reemplaza los datos actuales después de confirmar. Los respaldos no están cifrados: guardalos en un lugar seguro.
+          La restauración reemplaza los datos actuales después de confirmar. Las copias no están cifradas: guardalas en un lugar seguro y no las compartas con personas no autorizadas.
         </small>
         {error && (
           <p className="alert alert-error" role="alert">
@@ -81,9 +81,9 @@ export function DataTools({ onImported }: { onImported: () => void }) {
       {pending && (
         <Modal title="¿Reemplazar los datos locales?" onClose={() => setPending(null)}>
           <p>
-            Este respaldo contiene <strong>{pending.quotations.length} presupuestos</strong>. La importación reemplazará tus <strong>{data.quotations.length} presupuestos actuales</strong>, los datos del negocio y las preferencias. También se perderán los cambios de configuración sin guardar.
+            Este respaldo contiene <strong>{pending.quotations.length} {pending.quotations.length === 1 ? 'presupuesto' : 'presupuestos'}</strong>. La importación reemplazará tus <strong>{data.quotations.length} {data.quotations.length === 1 ? 'presupuesto actual' : 'presupuestos actuales'}</strong>, los datos del negocio y las preferencias. También se perderán los cambios de configuración sin guardar.
           </p>
-          <p>Exportá primero tus datos actuales si querés conservarlos.</p>
+          <p>Descargá primero una copia de tus datos actuales si querés conservarlos.</p>
           <div className="modal-actions">
             <button type="button" className="btn" onClick={() => setPending(null)}>
               Cancelar
