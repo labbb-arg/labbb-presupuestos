@@ -278,3 +278,48 @@ describe('payment validation consistency and legacy backup safety', () => {
     expect(raw).toBe(original);
   });
 });
+
+describe('exact storage snapshot protection', () => {
+  let raw: string | null;
+  beforeEach(() => {
+    raw = null;
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+      getItem: () => raw,
+      setItem: (_key: string, value: string) => { raw = value; },
+    }});
+  });
+  it('rejects different content with the same revision', () => {
+    const original = JSON.stringify(structuredClone(defaultData));
+    raw = original;
+    const changed = JSON.stringify({...defaultData, business: {...defaultData.business, name:'Other tab'}});
+    raw = changed;
+    expect(() => saveData(structuredClone(defaultData), 0, false, original)).toThrow('otra pestaña');
+    expect(raw).toBe(changed);
+  });
+  it('rejects a stale recovery after another tab repairs corrupted data', () => {
+    const broken = 'broken original';
+    raw = JSON.stringify(defaultData);
+    const current = raw;
+    expect(() => saveData(structuredClone(defaultData),0,true,broken)).toThrow('otra pestaña');
+    expect(raw).toBe(current);
+  });
+  it('permits explicit recovery of unchanged corrupted data', () => {
+    raw = 'broken original';
+    const saved = saveData(structuredClone(defaultData),0,true,raw);
+    expect(readData()).toEqual(saved);
+    expect(saved.revision).toBe(1);
+  });
+  it('rejects writes after stored data has been deleted elsewhere', () => {
+    const original = JSON.stringify(defaultData);
+    raw = null;
+    expect(() => saveData(structuredClone(defaultData),0,false,original)).toThrow('otra pestaña');
+    expect(raw).toBeNull();
+  });
+  it('preserves the last successful snapshot when a write fails', () => {
+    const original = JSON.stringify(defaultData);
+    raw = original;
+    localStorage.setItem = () => { throw new Error('quota'); };
+    expect(() => saveData(withSavedQuotation(structuredClone(defaultData),quote()),0,false,original)).toThrow('almacenamiento está lleno');
+    expect(raw).toBe(original);
+  });
+});
