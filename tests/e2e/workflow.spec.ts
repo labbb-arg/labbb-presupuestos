@@ -345,3 +345,44 @@ test('prepared file share falls back when unsupported', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Compartir archivo', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Descargar PDF', exact: true })).toBeEnabled();
 });
+
+test('imports between isolated browser contexts without losing local quotes or settings', async ({ page, browser }, testInfo) => {
+  await createQuote(page, 'Local customer');
+  await page.goto('/#/settings');
+  await page.getByLabel('Nombre del negocio', { exact: true }).fill('Local business');
+  await page.getByRole('button', { name: 'Guardar configuración', exact: true }).click();
+  const remote = await browser.newContext({ baseURL: new URL(page.url()).origin });
+  try {
+    const other = await remote.newPage();
+    await createQuote(other, 'Remote customer');
+    await other.getByLabel('Importe recibido', { exact: true }).fill('20');
+    await other.getByLabel('Nota del cobro (opcional)', { exact: true }).fill('Remote payment');
+    await other.getByRole('button', { name: 'Registrar pago', exact: true }).click();
+    await other.goto('/#/settings');
+    const event = other.waitForEvent('download');
+    await other.getByRole('button', { name: 'Descargar copia de seguridad', exact: true }).click();
+    const backup = await event;
+    const path = testInfo.outputPath('remote.backup.json');
+    await backup.saveAs(path);
+    const select = page.getByLabel('Seleccionar copia para importar presupuestos', { exact: true });
+    await select.setInputFiles(path);
+    await expect(page.getByRole('dialog')).toContainText('Nuevos: 1');
+    await expect(page.getByRole('dialog')).toContainText('Total final: 2');
+    await expect(page.getByRole('button', { name: 'Confirmar importación', exact: true })).toBeDisabled();
+    await page.getByRole('checkbox', { name: /Confirmo los reemplazos/ }).check();
+    await page.getByRole('button', { name: 'Confirmar importación', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByLabel('Nombre del negocio', { exact: true })).toHaveValue('Local business');
+    const data = await page.evaluate(() => JSON.parse(localStorage.getItem('quotation-manager:v1')!));
+    expect(data.quotations).toHaveLength(2);
+    expect(data.quotations.find((q: any) => q.customer.name === 'Remote customer').receivedPayments[0].note).toBe('Remote payment');
+    expect(data.quotations.find((q: any) => q.customer.name === 'Local customer')).toBeTruthy();
+    expect(new Set(data.quotations.map((q: any) => q.number)).size).toBe(2);
+    await select.setInputFiles(path);
+    await expect(page.getByRole('dialog')).toContainText('Nuevos: 0');
+    await expect(page.getByRole('dialog')).toContainText('Total final: 2');
+    await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('quotation-manager:v1')!).quotations.length)).toBe(2);
+  } finally { await remote.close(); }
+});
