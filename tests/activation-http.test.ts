@@ -33,7 +33,8 @@ async function setup(secureCookies=false) {
 describe('activation API over real loopback HTTP',()=>{
   it('rejects missing and incorrect admin credentials',async()=>{
     const {post}=await setup();
-    for(const headers of [{},{Authorization:'Bearer invalid'}]) {
+    const cases: Record<string,string>[] = [{},{Authorization:'Bearer invalid'}];
+    for(const headers of cases) {
       expect((await post('/api/admin/issue',{paymentReference:'test'},headers)).status).toBe(401);
       expect((await post('/api/admin/revoke',{id:'invalid'},headers)).status).toBe(401);
     }
