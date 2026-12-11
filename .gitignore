@@ -20,3 +20,13 @@ test-results/
 backups/
 *.backup.json
 *.tsbuildinfo
+
+# Private local activation data and secrets
+.labbb-local/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+.env
+.env.*
+!.env.example
