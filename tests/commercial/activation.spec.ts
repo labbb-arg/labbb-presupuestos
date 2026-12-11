@@ -24,3 +24,42 @@ test('buyer activates, saves a quotation, returns and loses access after revocat
   await expect(page.getByRole('article')).toHaveCount(0);
   expect(await page.evaluate(()=>localStorage.getItem('quotation-manager:v1'))).toContain('Cliente ficticio F07');
 });
+
+test('administrator verifies purchase, prepares delivery, and revokes through UI', async ({page,browser})=>{
+  const reference='ui-'+randomUUID();
+  await page.goto('/admin/');
+  await page.getByLabel('Credencial administrativa').fill('incorrect');
+  await page.getByRole('button',{name:'Ingresar',exact:true}).click();
+  await expect(page.getByRole('status')).toContainText('Acceso administrativo no autorizado');
+  await page.getByLabel('Credencial administrativa').fill(process.env.LABBB_ADMIN_SECRET!);
+  await page.getByRole('button',{name:'Ingresar',exact:true}).click();
+  await page.getByLabel('Referencia de pago').fill(reference);
+  await expect(page.getByRole('button',{name:'Generar licencia'})).toBeDisabled();
+  await page.getByLabel('Confirmo que verifiqué el pago recibido.').check();
+  await page.getByRole('button',{name:'Generar licencia'}).click();
+  const message=page.getByLabel('Mensaje de entrega');
+  await expect(message).toBeVisible();
+  const code=(await message.inputValue()).match(/código: ([A-Za-z0-9_-]{43})\./)?.[1];
+  expect(code).toBeTruthy();
+  const context=await browser.newContext({baseURL:'http://127.0.0.1:4178'});
+  try {
+    const buyer=await context.newPage();
+    await buyer.goto('/');
+    await buyer.getByLabel('Código de activación').fill(code!);
+    await buyer.getByRole('button',{name:'Activar producto'}).click();
+    await expect(buyer.getByRole('heading',{name:'Inicio',exact:true})).toBeVisible();
+    page.once('dialog',dialog=>dialog.accept());
+    await page.getByRole('button',{name:'Finalizar entrega'}).click();
+    await expect(message).toHaveCount(0);
+    await page.getByRole('button',{name:'Actualizar',exact:true}).click();
+    const row=page.getByRole('row').filter({hasText:reference});
+    await expect(row).toContainText('Activada');
+    await row.getByRole('button',{name:'Revocar',exact:true}).click();
+    await page.getByRole('button',{name:'Confirmar revocación'}).click();
+    await expect(row).toContainText('Revocada');
+    await buyer.reload();
+    await expect(buyer.getByLabel('Código de activación')).toBeVisible();
+    await page.getByRole('button',{name:'Cerrar administración'}).click();
+    await expect(page.getByLabel('Credencial administrativa')).toHaveValue('');
+  } finally {await context.close();}
+});
