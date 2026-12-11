@@ -1,0 +1,26 @@
+import { test, expect } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+test('buyer activates, saves a quotation, returns and loses access after revocation', async ({page,request})=>{
+  const headers={Authorization:'Bearer '+process.env.LABBB_ADMIN_SECRET};
+  const issued=await request.post('http://127.0.0.1:8787/api/admin/issue',{headers,data:{paymentReference:randomUUID()}});
+  expect(issued.status()).toBe(201);
+  const {id,activationCode}=await issued.json();
+  await page.goto('/#/quotations/new');
+  await expect(page.getByLabel('Código de activación')).toBeVisible();
+  await expect(page.getByLabel('Nombre del cliente *',{exact:true})).toHaveCount(0);
+  await page.getByLabel('Código de activación').fill(activationCode);
+  await page.getByRole('button',{name:'Activar producto',exact:true}).click();
+  await page.getByLabel('Nombre del cliente *',{exact:true}).fill('Cliente ficticio F07');
+  await page.getByLabel('Ítem 1 nombre',{exact:true}).fill('Servicio de prueba');
+  await page.getByLabel('Ítem 1 precio unitario',{exact:true}).fill('100');
+  await page.getByRole('button',{name:'Guardar y previsualizar',exact:true}).first().click();
+  await expect(page.getByRole('article')).toContainText('Cliente ficticio F07');
+  await page.reload();
+  await expect(page.getByRole('article')).toContainText('Cliente ficticio F07');
+  const revoked=await request.post('http://127.0.0.1:8787/api/admin/revoke',{headers,data:{id}});
+  expect(revoked.status()).toBe(200);
+  await page.reload();
+  await expect(page.getByLabel('Código de activación')).toBeVisible();
+  await expect(page.getByRole('article')).toHaveCount(0);
+  expect(await page.evaluate(()=>localStorage.getItem('quotation-manager:v1'))).toContain('Cliente ficticio F07');
+});
