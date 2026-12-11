@@ -42,6 +42,12 @@ export function createLicenseCore(repository, { now = Date.now, activationMs = 7
       const licenseId = repository.redeemAtomically(digest(code), { sessionHash: digest(secret), expires: at + sessionMs }, at);
       return licenseId ? { session: secret, expires: at + sessionMs } : null;
     },
+    renew(session) {
+      if (!validToken(session)) return null;
+      const at = now();
+      const expires = repository.renewSession(digest(session), at, at + sessionMs);
+      return expires === null ? null : { expires };
+    },
     verify(session) {
       if (!validToken(session)) return false;
       return repository.isSessionActive(digest(session), now());
