@@ -108,8 +108,11 @@ export function createActivationServer(core, { adminSecret, origin, secureCookie
       if (path === '/api/session') {
         const cookies = (req.headers.cookie || '').split(';').map(x=>x.trim());
         const matches = cookies.filter(x=>x.startsWith(cookieName+'='));
-        const active = matches.length === 1 && core.verify(matches[0].slice(cookieName.length+1));
-        return send(res,active?200:401,{active});
+        const session = matches.length === 1 ? matches[0].slice(cookieName.length+1) : '';
+        const renewed = core.renew(session);
+        if (!renewed) return send(res,401,{active:false});
+        const maxAge = Math.max(0,Math.floor((renewed.expires-Date.now())/1000));
+        return send(res,200,{active:true},{'Set-Cookie':cookie(session,maxAge)});
       }
       return send(res,404,{error:'Recurso no encontrado'});
     } catch(error) {
