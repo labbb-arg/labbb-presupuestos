@@ -62,7 +62,7 @@ export function createActivationServer(core, { adminSecret, origin, secureCookie
     try {
       const path = req.url;
       if (req.method !== 'POST') return send(res,405,{error:'Solicitud no permitida'},{Allow:'POST'});
-      const admin = ['/api/admin/issue','/api/admin/revoke','/api/admin/list'].includes(path);
+      const admin = ['/api/admin/issue','/api/admin/revoke','/api/admin/list','/api/admin/recover'].includes(path);
       const category = admin ? 'admin' : path === '/api/activate' ? 'activate' : path === '/api/session' ? 'session' : null;
       if (category) {
         const retry = consume(category, admin ? adminLimit : category === 'activate' ? activationLimit : sessionLimit);
@@ -85,6 +85,12 @@ export function createActivationServer(core, { adminSecret, origin, secureCookie
         if (!/^[A-Za-z0-9_-]{1,100}$/.test(reference)) throw new RequestError(400);
         const issued = core.issueVerifiedPurchase(reference);
         return send(res,201,issued);
+      }
+      if (path === '/api/admin/recover') {
+        const body = await readJson(req);
+        if (Object.keys(body).length !== 2 || typeof body.id !== 'string' || !uuid.test(body.id) || body.verifiedOriginalBuyer !== true) throw new RequestError(400);
+        const recovered = core.recoverVerifiedPurchase(body.id);
+        return recovered ? send(res,200,recovered) : send(res,409,{error:'Licencia no disponible para recuperación'});
       }
       if (path === '/api/admin/revoke') {
         const id = onlyField(await readJson(req),'id');
