@@ -1,0 +1,88 @@
+import { createServer } from 'node:http';
+import { createHash, timingSafeEqual } from 'node:crypto';
+
+const hash = value => createHash('sha256').update(value).digest();
+const MAX_BODY = 4096;
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+class RequestError extends Error {
+  constructor(status) { super('Invalid request'); this.status = status; }
+}
+async function readJson(req) {
+  if ((req.headers['content-type'] || '').split(';')[0].trim().toLowerCase() !== 'application/json') throw new RequestError(415);
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY) throw new RequestError(413);
+    chunks.push(chunk);
+  }
+  let parsed;
+  try { parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  catch { throw new RequestError(400); }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new RequestError(400);
+  return parsed;
+}
+function onlyField(body, key) {
+  if (Object.keys(body).length !== 1 || typeof body[key] !== 'string') throw new RequestError(400);
+  return body[key];
+}
+
+// Local development API. Production deployment requires TLS, proxy coordination,
+// distributed abuse controls and a final admin authentication review.
+export function createActivationServer(core, { adminSecret, origin, secureCookies = true } = {}) {
+  if (typeof adminSecret !== 'string' || adminSecret.length < 43) throw new Error('Missing strong administrator secret');
+  if (typeof origin !== 'string' || new URL(origin).origin !== origin) throw new Error('Invalid configured origin');
+  if (secureCookies && !origin.startsWith('https://')) throw new Error('HTTPS origin required');
+  const expected = hash('Bearer ' + adminSecret);
+  const cookieName = secureCookies ? '__Host-labbb_session' : 'labbb_session_dev';
+  const cookie = (session, maxAge) => cookieName + '=' + session + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + maxAge + (secureCookies ? '; Secure' : '');
+  const send = (res, status, body, headers = {}) => {
+    res.writeHead(status, { 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff', 'Referrer-Policy':'no-referrer', ...headers });
+    res.end(JSON.stringify(body));
+  };
+  const server = createServer({ maxHeaderSize:8192, requestTimeout:10000, headersTimeout:5000 }, async (req,res) => {
+    try {
+      const path = req.url;
+      if (req.method !== 'POST') return send(res,405,{error:'Solicitud no permitida'},{Allow:'POST'});
+      const admin = path === '/api/admin/issue' || path === '/api/admin/revoke';
+      if (admin) {
+        if (req.headers.origin && req.headers.origin !== origin) return send(res,403,{error:'Solicitud no permitida'});
+        if (!timingSafeEqual(hash(req.headers.authorization || ''),expected)) return send(res,401,{error:'Acceso no autorizado'});
+      } else if (req.headers.origin !== origin) return send(res,403,{error:'Solicitud no permitida'});
+      if (path === '/api/admin/issue') {
+        const reference = onlyField(await readJson(req),'paymentReference');
+        if (!/^[A-Za-z0-9_-]{1,100}$/.test(reference)) throw new RequestError(400);
+        const issued = core.issueVerifiedPurchase(reference);
+        return send(res,201,issued);
+      }
+      if (path === '/api/admin/revoke') {
+        const id = onlyField(await readJson(req),'id');
+        if (!uuid.test(id)) throw new RequestError(400);
+        core.revoke(id);
+        return send(res,200,{ok:true});
+      }
+      if (path === '/api/activate') {
+        const code = onlyField(await readJson(req),'code');
+        const session = core.redeem(code);
+        if (!session) return send(res,401,{error:'Código inválido o no disponible'});
+        const maxAge = Math.max(0,Math.floor((session.expires-Date.now())/1000));
+        return send(res,200,{expires:session.expires},{'Set-Cookie':cookie(session.session,maxAge)});
+      }
+      if (path === '/api/session') {
+        const cookies = (req.headers.cookie || '').split(';').map(x=>x.trim());
+        const matches = cookies.filter(x=>x.startsWith(cookieName+'='));
+        const active = matches.length === 1 && core.verify(matches[0].slice(cookieName.length+1));
+        return send(res,active?200:401,{active});
+      }
+      return send(res,404,{error:'Recurso no encontrado'});
+    } catch(error) {
+      if (res.destroyed || res.headersSent) return;
+      if (error instanceof RequestError) return send(res,error.status,{error:'Solicitud inválida'});
+      // Do not log request bodies, activation codes, session cookies or secrets.
+      return send(res,500,{error:'No se pudo completar la operación'});
+    }
+  });
+  server.maxHeadersCount = 50;
+  return server;
+}
