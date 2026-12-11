@@ -27,6 +27,14 @@ export function createLicenseCore(repository, { now = Date.now, activationMs = 7
       repository.issue({ id, paymentReference, activationHash: digest(secret), activationExpires: now() + activationMs });
       return { id, activationCode: secret };
     },
+    recoverVerifiedPurchase(id) {
+      // Administrator must verify the original purchaser independently before calling.
+      if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
+      const secret = token();
+      const at = now();
+      return repository.recoverAtomically(id, digest(secret), at + activationMs, at)
+        ? { id, activationCode: secret } : null;
+    },
     redeem(code) {
       if (!validToken(code)) return null;
       const secret = token();
