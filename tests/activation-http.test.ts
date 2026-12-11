@@ -145,3 +145,47 @@ describe('administrative license listing',()=>{
       expect((await post('/api/admin/list',body,admin)).status).toBe(400);
   });
 });
+
+describe('verified purchase recovery',()=>{
+  it('requires admin authorization and explicit buyer verification',async()=>{
+    const {post,issue,admin}=await setup();
+    const p=await issue();
+    const body={id:p.id,verifiedOriginalBuyer:true};
+    expect((await post('/api/admin/recover',body)).status).toBe(401);
+    expect((await post('/api/admin/recover',body,{...admin,Origin:'https://other.example'})).status).toBe(403);
+    for(const invalid of [{id:p.id},{id:p.id,verifiedOriginalBuyer:false},{...body,extra:true}])
+      expect((await post('/api/admin/recover',invalid,admin)).status).toBe(400);
+  });
+  it('replaces credentials without duplicating purchases and invalidates earlier sessions',async()=>{
+    const {post,issue,admin}=await setup();
+    const p=await issue();
+    const old=await post('/api/activate',{code:p.activationCode});
+    const oldCookie={Cookie:old.headers.get('set-cookie')!.split(';')[0]};
+    expect((await post('/api/session',{},oldCookie)).status).toBe(200);
+    const recovered=await post('/api/admin/recover',{id:p.id,verifiedOriginalBuyer:true},admin);
+    expect(recovered.status).toBe(200);
+    const next=await recovered.json();
+    expect(next.id).toBe(p.id);
+    expect(next.activationCode).not.toBe(p.activationCode);
+    expect((await post('/api/session',{},oldCookie)).status).toBe(401);
+    expect((await post('/api/activate',{code:p.activationCode})).status).toBe(401);
+    const list=await post('/api/admin/list',{},admin);
+    const {licenses}=await list.json();
+    expect(licenses).toHaveLength(1);
+    expect(licenses[0]).toMatchObject({id:p.id,paymentReference:'test-payment',status:'pending'});
+    const fresh=await post('/api/activate',{code:next.activationCode});
+    expect(fresh.status).toBe(200);
+    expect((await post('/api/session',{},{Cookie:fresh.headers.get('set-cookie')!.split(';')[0]})).status).toBe(200);
+    expect((await post('/api/activate',{code:next.activationCode})).status).toBe(401);
+  });
+  it('replaces unused codes and refuses revoked or nonexistent licenses',async()=>{
+    const {post,issue,admin}=await setup();
+    const p=await issue();
+    const recovered=await post('/api/admin/recover',{id:p.id,verifiedOriginalBuyer:true},admin);
+    expect(recovered.status).toBe(200);
+    expect((await post('/api/activate',{code:p.activationCode})).status).toBe(401);
+    await post('/api/admin/revoke',{id:p.id},admin);
+    expect((await post('/api/admin/recover',{id:p.id,verifiedOriginalBuyer:true},admin)).status).toBe(409);
+    expect((await post('/api/admin/recover',{id:'00000000-0000-4000-8000-000000000000',verifiedOriginalBuyer:true},admin)).status).toBe(409);
+  });
+});
