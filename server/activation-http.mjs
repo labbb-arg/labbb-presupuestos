@@ -30,7 +30,7 @@ function onlyField(body, key) {
 
 // Local development API. Production deployment requires TLS, proxy coordination,
 // distributed abuse controls and a final admin authentication review.
-export function createActivationServer(core, { adminSecret, origin, secureCookies = true, rateWindowMs = 60000, activationLimit = 20, adminLimit = 30, sessionLimit = 120, clock = Date.now } = {}) {
+export function createActivationServer(core, { adminSecret, origin, secureCookies = true, rateWindowMs = 60000, activationLimit = 20, adminLimit = 30, sessionLimit = 120, clock = Date.now, offlineGrantSigner } = {}) {
   if (typeof adminSecret !== 'string' || adminSecret.length < 43) throw new Error('Missing strong administrator secret');
   if (typeof origin !== 'string' || new URL(origin).origin !== origin) throw new Error('Invalid configured origin');
   if (secureCookies && !origin.startsWith('https://')) throw new Error('HTTPS origin required');
@@ -51,6 +51,7 @@ export function createActivationServer(core, { adminSecret, origin, secureCookie
     bucket.count++;
     return 0;
   }
+  if (offlineGrantSigner !== undefined && typeof offlineGrantSigner !== 'function') throw new Error('Invalid offline grant signer');
   const expected = hash('Bearer ' + adminSecret);
   const cookieName = secureCookies ? '__Host-labbb_session' : 'labbb_session_dev';
   const cookie = (session, maxAge) => cookieName + '=' + session + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + maxAge + (secureCookies ? '; Secure' : '');
@@ -112,7 +113,12 @@ export function createActivationServer(core, { adminSecret, origin, secureCookie
         const renewed = core.renew(session);
         if (!renewed) return send(res,401,{active:false});
         const maxAge = Math.max(0,Math.floor((renewed.expires-Date.now())/1000));
-        return send(res,200,{active:true},{'Set-Cookie':cookie(session,maxAge)});
+        const body = {active:true};
+        // Optional grace must not interrupt legitimate online access if signing fails.
+        if (offlineGrantSigner) {
+          try { body.offlineGrant = offlineGrantSigner(renewed.expires); } catch { /* fail closed for offline only */ }
+        }
+        return send(res,200,body,{'Set-Cookie':cookie(session,maxAge)});
       }
       return send(res,404,{error:'Recurso no encontrado'});
     } catch(error) {
