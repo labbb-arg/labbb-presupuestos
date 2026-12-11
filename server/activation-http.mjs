@@ -62,7 +62,7 @@ export function createActivationServer(core, { adminSecret, origin, secureCookie
     try {
       const path = req.url;
       if (req.method !== 'POST') return send(res,405,{error:'Solicitud no permitida'},{Allow:'POST'});
-      const admin = path === '/api/admin/issue' || path === '/api/admin/revoke';
+      const admin = ['/api/admin/issue','/api/admin/revoke','/api/admin/list'].includes(path);
       const category = admin ? 'admin' : path === '/api/activate' ? 'activate' : path === '/api/session' ? 'session' : null;
       if (category) {
         const retry = consume(category, admin ? adminLimit : category === 'activate' ? activationLimit : sessionLimit);
@@ -72,6 +72,14 @@ export function createActivationServer(core, { adminSecret, origin, secureCookie
         if (req.headers.origin && req.headers.origin !== origin) return send(res,403,{error:'Solicitud no permitida'});
         if (!timingSafeEqual(hash(req.headers.authorization || ''),expected)) return send(res,401,{error:'Acceso no autorizado'});
       } else if (req.headers.origin !== origin) return send(res,403,{error:'Solicitud no permitida'});
+      if (path === '/api/admin/list') {
+        const body = await readJson(req);
+        if (Object.keys(body).some(key => key !== 'limit' && key !== 'offset')) throw new RequestError(400);
+        const limit = body.limit ?? 50;
+        const offset = body.offset ?? 0;
+        if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100 || !Number.isSafeInteger(offset) || offset < 0 || offset > 1000000) throw new RequestError(400);
+        return send(res,200,{licenses:core.listLicenses(limit,offset)});
+      }
       if (path === '/api/admin/issue') {
         const reference = onlyField(await readJson(req),'paymentReference');
         if (!/^[A-Za-z0-9_-]{1,100}$/.test(reference)) throw new RequestError(400);
