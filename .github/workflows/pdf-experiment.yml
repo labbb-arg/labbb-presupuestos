@@ -188,6 +188,10 @@ jobs:
               assert len(images.splitlines()) > 2, 'Logo missing'
           print('Direct PDF content and logo checks passed')
           PY
+      - name: Build commercial mode
+        run: pnpm run build --mode commercial
+      - name: Commercial activation browser test
+        run: pnpm exec playwright test --config playwright.commercial.config.ts
       - name: Preserve browser test output
         if: always()
         uses: actions/upload-artifact@v4
