@@ -189,3 +189,24 @@ describe('verified purchase recovery',()=>{
     expect((await post('/api/admin/recover',{id:'00000000-0000-4000-8000-000000000000',verifiedOriginalBuyer:true},admin)).status).toBe(409);
   });
 });
+
+describe('session renewal HTTP contract',()=>{
+  it('refreshes the secure cookie without exposing the credential in JSON',async()=>{
+    const {post,issue}=await setup(true);
+    const p=await issue();
+    const activated=await post('/api/activate',{code:p.activationCode});
+    const original=activated.headers.get('set-cookie')!.split(';')[0];
+    const response=await post('/api/session',{}, {Cookie:original});
+    expect(response.status).toBe(200);
+    const renewed=response.headers.get('set-cookie')!;
+    expect(renewed.split(';')[0]).toBe(original);
+    expect(renewed).toContain('HttpOnly');
+    expect(renewed).toContain('SameSite=Strict');
+    expect(renewed).toContain('; Secure');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual({active:true});
+    const rejected=await post('/api/session',{}, {Cookie:original+'; '+original});
+    expect(rejected.status).toBe(401);
+    expect(rejected.headers.get('set-cookie')).toBeNull();
+  });
+});
