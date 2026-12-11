@@ -14,6 +14,8 @@ export function LicenseAdmin() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [revoke, setRevoke] = useState<License | null>(null);
+  const [recover, setRecover] = useState<License | null>(null);
+  const [verifiedBuyer, setVerifiedBuyer] = useState(false);
   async function call(path: string, body: object) {
     const response = await fetch('/api/admin/' + path, {
       method: 'POST', cache: 'no-store', credentials: 'same-origin',
@@ -21,7 +23,7 @@ export function LicenseAdmin() {
       body: JSON.stringify(body),
     });
     if (response.status === 401) {
-      setAuthenticated(false); setSecret(''); setLicenses([]); setIssued(null);
+      setAuthenticated(false); setSecret(''); setLicenses([]); setIssued(null); setRecover(null); setVerifiedBuyer(false); setRevoke(null);
       throw new Error('Acceso administrativo no autorizado.');
     }
     if (response.status === 429) throw new Error('Demasiadas solicitudes. Intentá más tarde.');
@@ -41,7 +43,7 @@ export function LicenseAdmin() {
   }
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!confirmed || !/^[A-Za-z0-9_-]{1,100}$/.test(reference.trim()) || issued) return;
+    if (!confirmed || !/^[A-Za-z0-9_-]{1,100}$/.test(reference.trim()) || issued || recover || revoke) return;
     void run(async () => {
       const result = await call('issue', { paymentReference: reference.trim() });
       setIssued(result); setReference(''); setConfirmed(false);
@@ -51,7 +53,7 @@ export function LicenseAdmin() {
   }
   function logout() {
     setAuthenticated(false); setSecret(''); setLicenses([]); setIssued(null);
-    setReference(''); setConfirmed(false); setNotice(''); setRevoke(null); setOffset(0);
+    setReference(''); setConfirmed(false); setNotice(''); setRevoke(null); setRecover(null); setVerifiedBuyer(false); setOffset(0);
   }
   const delivery = issued ? '¡Gracias por tu compra! Ingresá a Labbb Presupuestos en ' + location.origin + '/ y activá tu producto con este código: ' + issued.activationCode + '. No compartas el código con otras personas.' : '';
   return <main className="fatal-error">
@@ -68,7 +70,7 @@ export function LicenseAdmin() {
         <label htmlFor="purchase-ref">Referencia de pago</label>
         <input id="purchase-ref" required maxLength={100} value={reference} onChange={event => setReference(event.target.value)} disabled={busy || Boolean(issued)} />
         <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} disabled={busy || Boolean(issued)} /> Confirmo que verifiqué el pago recibido.</label>
-        <button className="btn btn-primary" disabled={busy || !confirmed || Boolean(issued)}>Generar licencia</button>
+        <button className="btn btn-primary" disabled={busy || !confirmed || Boolean(issued) || Boolean(recover) || Boolean(revoke)}>Generar licencia</button>
       </form>
       {issued && <section>
         <h2>Entrega al comprador</h2>
@@ -81,11 +83,24 @@ export function LicenseAdmin() {
       <button className="btn" disabled={busy} onClick={() => void run(() => load(offset))}>Actualizar</button>
       <table><thead><tr><th>Compra</th><th>Estado</th><th>Acción</th></tr></thead><tbody>
         {licenses.map(license => <tr key={license.id}><td>{license.paymentReference}</td><td>{labels[license.status]}</td><td>
-          <button className="btn" disabled={busy || license.status === 'revoked'} onClick={() => setRevoke(license)}>Revocar</button>
+          <button className="btn" disabled={busy || Boolean(issued) || Boolean(revoke) || Boolean(recover) || license.status === 'revoked'} onClick={() => { setRecover(license); setVerifiedBuyer(false); }}>Recuperar acceso</button>
+          <button className="btn" disabled={busy || Boolean(issued) || Boolean(recover) || Boolean(revoke) || license.status === 'revoked'} onClick={() => setRevoke(license)}>Revocar</button>
         </td></tr>)}
       </tbody></table>
       <button className="btn" disabled={busy || offset === 0} onClick={() => void run(() => load(Math.max(0, offset - PAGE_SIZE)))}>Anterior</button>
       <button className="btn" disabled={busy || licenses.length < PAGE_SIZE} onClick={() => void run(() => load(offset + PAGE_SIZE))}>Siguiente</button>
+      {recover && <section aria-label="Recuperación de licencia">
+        <h2>Recuperar acceso</h2>
+        <p>Compra {recover.paymentReference}. Se invalidarán el código anterior y todas sus sesiones. No se borrarán los presupuestos locales ni se generará una nueva compra.</p>
+        <label><input type="checkbox" checked={verifiedBuyer} onChange={event => setVerifiedBuyer(event.target.checked)} disabled={busy} /> Confirmo que verifiqué al comprador original.</label>
+        <button className="btn" disabled={busy} onClick={() => { setRecover(null); setVerifiedBuyer(false); }}>Cancelar recuperación</button>
+        <button className="btn btn-primary" disabled={busy || !verifiedBuyer || Boolean(issued)} onClick={() => void run(async () => {
+          const result = await call('recover', { id: recover.id, verifiedOriginalBuyer: true });
+          setIssued(result); setRecover(null); setVerifiedBuyer(false);
+          setNotice('Nuevo código generado. Entregalo únicamente al comprador verificado.');
+          await load(offset);
+        })}>Confirmar recuperación</button>
+      </section>}
       {revoke && <section role="alert">
         <p>¿Revocar el acceso de la compra {revoke.paymentReference}? Esta acción impide nuevas verificaciones de sesión.</p>
         <button className="btn" disabled={busy} onClick={() => setRevoke(null)}>Cancelar</button>
