@@ -113,3 +113,35 @@ describe('bounded activation API request limits',()=>{
     expect((await post('/api/activate',{code:'invalid'})).status).toBe(401);
   });
 });
+
+describe('administrative license listing',()=>{
+  it('requires administrator credentials and rejects foreign origins',async()=>{
+    const {post,admin}=await setup();
+    expect((await post('/api/admin/list',{})).status).toBe(401);
+    expect((await post('/api/admin/list',{}, {...admin,Origin:'https://other.example'})).status).toBe(403);
+  });
+  it('lists license states without exposing codes, hashes or sessions',async()=>{
+    const {post,issue,admin}=await setup();
+    const a=await issue('purchase-a');
+    const b=await issue('purchase-b');
+    const c=await issue('purchase-c');
+    await post('/api/activate',{code:b.activationCode});
+    await post('/api/admin/revoke',{id:c.id},admin);
+    const response=await post('/api/admin/list',{},admin);
+    expect(response.status).toBe(200);
+    const {licenses}=await response.json();
+    expect(licenses.map((l:{status:string})=>l.status)).toEqual(['revoked','activated','pending']);
+    expect(licenses.map((l:{id:string})=>l.id)).toEqual([c.id,b.id,a.id]);
+    for(const license of licenses) expect(Object.keys(license).sort()).toEqual(['activationExpires','id','paymentReference','redeemedAt','revokedAt','status']);
+    expect(JSON.stringify(licenses)).not.toContain(a.activationCode);
+  });
+  it('validates pagination and returns bounded pages',async()=>{
+    const {post,issue,admin}=await setup();
+    await issue('purchase-a');
+    const b=await issue('purchase-b');
+    const result=await post('/api/admin/list',{limit:1,offset:0},admin);
+    expect((await result.json()).licenses.map((l:{id:string})=>l.id)).toEqual([b.id]);
+    for(const body of [{limit:101},{offset:-1},{limit:1.5},{limit:'1'},{unexpected:true}])
+      expect((await post('/api/admin/list',body,admin)).status).toBe(400);
+  });
+});
