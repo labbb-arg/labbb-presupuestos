@@ -24,6 +24,7 @@ export function openLicenseRepository(filename) {
   const claim = db.prepare('UPDATE licenses SET redeemed_at=? WHERE activation_hash=? AND redeemed_at IS NULL AND revoked_at IS NULL AND activation_expires>? RETURNING id');
   const sessionInsert = db.prepare('INSERT INTO sessions (session_hash,license_id,expires) VALUES (?,?,?)');
   const verify = db.prepare('SELECT 1 AS active FROM sessions s JOIN licenses l ON l.id=s.license_id WHERE s.session_hash=? AND s.expires>? AND l.revoked_at IS NULL');
+  const renew = db.prepare('UPDATE sessions SET expires=MAX(expires,?) WHERE session_hash=? AND expires>? AND EXISTS (SELECT 1 FROM licenses l WHERE l.id=sessions.license_id AND l.revoked_at IS NULL) RETURNING expires');
   const revoke = db.prepare('UPDATE licenses SET revoked_at=? WHERE id=? AND revoked_at IS NULL');
   const reset = db.prepare('UPDATE licenses SET activation_hash=?, activation_expires=?, redeemed_at=NULL WHERE id=? AND revoked_at IS NULL RETURNING id');
   const deleteSessions = db.prepare('DELETE FROM sessions WHERE license_id=?');
@@ -62,6 +63,7 @@ export function openLicenseRepository(filename) {
         throw error;
       }
     },
+    renewSession(hash, at, expires) { return renew.get(expires, hash, at)?.expires ?? null; },
     isSessionActive(hash, at) { return Boolean(verify.get(hash, at)); },
     revoke(id, at) { revoke.run(at, id); },
     close() { db.close(); }
