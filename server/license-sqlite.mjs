@@ -25,7 +25,9 @@ export function openLicenseRepository(filename) {
   const sessionInsert = db.prepare('INSERT INTO sessions (session_hash,license_id,expires) VALUES (?,?,?)');
   const verify = db.prepare('SELECT 1 AS active FROM sessions s JOIN licenses l ON l.id=s.license_id WHERE s.session_hash=? AND s.expires>? AND l.revoked_at IS NULL');
   const revoke = db.prepare('UPDATE licenses SET revoked_at=? WHERE id=? AND revoked_at IS NULL');
+  const list = db.prepare('SELECT id, payment_reference AS paymentReference, activation_expires AS activationExpires, redeemed_at AS redeemedAt, revoked_at AS revokedAt FROM licenses ORDER BY rowid DESC LIMIT ? OFFSET ?');
   return {
+    list(limit, offset) { return list.all(limit, offset); },
     issue(record) {
       issue.run(record.id, record.paymentReference, record.activationHash, record.activationExpires);
     },
