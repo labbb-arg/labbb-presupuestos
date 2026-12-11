@@ -72,3 +72,60 @@ describe('real SQLite license persistence',()=>{
     } finally {raw.close();}
   });
 });
+
+describe('sliding session renewal against real SQLite',()=>{
+  const DAY=86400000;
+  it('extends a valid session beyond its original expiry and persists the extension',()=>{
+    const {repo,open}=fixture();
+    let now=Date.UTC(2026,11,11);
+    const core=createLicenseCore(repo,{now:()=>now});
+    const purchase=core.issueVerifiedPurchase('renewal-test');
+    const session=core.redeem(purchase.activationCode);
+    const initial=session.expires;
+    now+=20*DAY;
+    expect(core.renew(session.session)).toEqual({expires:now+30*DAY});
+    repo.close();
+    now=initial+DAY;
+    const restored=createLicenseCore(open(),{now:()=>now});
+    expect(restored.verify(session.session)).toBe(true);
+    expect(restored.renew(session.session)).toEqual({expires:now+30*DAY});
+  });
+  it('rejects renewal at and beyond the exact expiry boundary',()=>{
+    const {repo}=fixture();
+    let now=Date.UTC(2026,11,11);
+    const core=createLicenseCore(repo,{now:()=>now});
+    const purchase=core.issueVerifiedPurchase('expiry-test');
+    const session=core.redeem(purchase.activationCode);
+    now=session.expires;
+    expect(core.renew(session.session)).toBeNull();
+    now+=DAY;
+    expect(core.renew(session.session)).toBeNull();
+    expect(core.verify(session.session)).toBe(false);
+  });
+  it('cannot renew revoked or recovered sessions',()=>{
+    const {repo}=fixture();
+    let now=Date.UTC(2026,11,11);
+    const core=createLicenseCore(repo,{now:()=>now});
+    const a=core.issueVerifiedPurchase('revoked-renewal');
+    const b=core.issueVerifiedPurchase('recovered-renewal');
+    const sa=core.redeem(a.activationCode);
+    const sb=core.redeem(b.activationCode);
+    now+=DAY;
+    core.revoke(a.id);
+    core.recoverVerifiedPurchase(b.id);
+    expect(core.renew(sa.session)).toBeNull();
+    expect(core.renew(sb.session)).toBeNull();
+    expect(core.renew('invalid')).toBeNull();
+  });
+  it('does not shorten an existing session when a server clock moves backward',()=>{
+    const {repo}=fixture();
+    let now=Date.UTC(2026,11,11);
+    const core=createLicenseCore(repo,{now:()=>now});
+    const p=core.issueVerifiedPurchase('clock-test');
+    const session=core.redeem(p.activationCode);
+    now+=5*DAY;
+    const renewed=core.renew(session.session);
+    now-=2*DAY;
+    expect(core.renew(session.session)).toEqual(renewed);
+  });
+});
