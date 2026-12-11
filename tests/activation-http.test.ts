@@ -10,12 +10,12 @@ import { openLicenseRepository } from '../server/license-sqlite.mjs';
 
 const cleanups: (()=>Promise<void>)[]=[];
 afterEach(async()=>{for(const cleanup of cleanups.splice(0)) await cleanup();});
-async function setup(secureCookies=false) {
+async function setup(secureCookies=false, limits: {rateWindowMs?:number; activationLimit?:number; adminLimit?:number; sessionLimit?:number; clock?:()=>number} = {}) {
   const origin=secureCookies?'https://presupuestos.example.test':'http://localhost:5173';
   const secret=randomBytes(32).toString('base64url');
   const repository=openLicenseRepository(':memory:');
   const core=createLicenseCore(repository);
-  const server:Server=createActivationServer(core,{adminSecret:secret,origin,secureCookies});
+  const server:Server=createActivationServer(core,{adminSecret:secret,origin,secureCookies,...limits});
   cleanups.push(async()=>{await new Promise<void>(resolve=>server.close(()=>resolve()));repository.close();});
   await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
   const address=server.address();
@@ -80,5 +80,36 @@ describe('activation API over real loopback HTTP',()=>{
     const p=await issue();
     const results=await Promise.all([post('/api/activate',{code:p.activationCode}),post('/api/activate',{code:p.activationCode})]);
     expect(results.map(r=>r.status).sort()).toEqual([200,401]);
+  });
+});
+
+describe('bounded activation API request limits',()=>{
+  it('blocks excess activation attempts and resets at the configured boundary',async()=>{
+    let time=1000;
+    const {post}=await setup(false,{activationLimit:2,rateWindowMs:60000,clock:()=>time});
+    for(let i=0;i<2;i++) expect((await post('/api/activate',{code:'invalid'})).status).toBe(401);
+    const blocked=await post('/api/activate',{code:'invalid'});
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get('retry-after')).toBe('60');
+    time+=59999;
+    expect((await post('/api/activate',{code:'invalid'})).status).toBe(429);
+    time+=1;
+    expect((await post('/api/activate',{code:'invalid'})).status).toBe(401);
+  });
+  it('keeps activation and session request budgets independent',async()=>{
+    const {post,issue}=await setup(false,{activationLimit:1,sessionLimit:2});
+    const p=await issue();
+    const response=await post('/api/activate',{code:p.activationCode});
+    expect(response.status).toBe(200);
+    const headers={Cookie:response.headers.get('set-cookie')!.split(';')[0]};
+    expect((await post('/api/activate',{code:'invalid'})).status).toBe(429);
+    for(let i=0;i<2;i++) expect((await post('/api/session',{},headers)).status).toBe(200);
+    expect((await post('/api/session',{},headers)).status).toBe(429);
+  });
+  it('limits unauthorized administrative attempts independently',async()=>{
+    const {post}=await setup(false,{adminLimit:2});
+    for(let i=0;i<2;i++) expect((await post('/api/admin/issue',{paymentReference:'test'})).status).toBe(401);
+    expect((await post('/api/admin/revoke',{id:'invalid'})).status).toBe(429);
+    expect((await post('/api/activate',{code:'invalid'})).status).toBe(401);
   });
 });
