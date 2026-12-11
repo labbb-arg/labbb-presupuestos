@@ -30,10 +30,27 @@ function onlyField(body, key) {
 
 // Local development API. Production deployment requires TLS, proxy coordination,
 // distributed abuse controls and a final admin authentication review.
-export function createActivationServer(core, { adminSecret, origin, secureCookies = true } = {}) {
+export function createActivationServer(core, { adminSecret, origin, secureCookies = true, rateWindowMs = 60000, activationLimit = 20, adminLimit = 30, sessionLimit = 120, clock = Date.now } = {}) {
   if (typeof adminSecret !== 'string' || adminSecret.length < 43) throw new Error('Missing strong administrator secret');
   if (typeof origin !== 'string' || new URL(origin).origin !== origin) throw new Error('Invalid configured origin');
   if (secureCookies && !origin.startsWith('https://')) throw new Error('HTTPS origin required');
+  for (const n of [rateWindowMs, activationLimit, adminLimit, sessionLimit]) {
+    if (!Number.isSafeInteger(n) || n < 1) throw new Error('Invalid rate limit configuration');
+  }
+  // Bounded process-wide buckets; do not trust client-supplied forwarded IP headers.
+  // Proxy-level per-client limits are required before public deployment.
+  const buckets = new Map();
+  function consume(key, limit) {
+    const now = clock();
+    let bucket = buckets.get(key);
+    if (!bucket || now >= bucket.until) {
+      bucket = { count: 0, until: now + rateWindowMs };
+      buckets.set(key, bucket);
+    }
+    if (bucket.count >= limit) return Math.max(1, Math.ceil((bucket.until - now) / 1000));
+    bucket.count++;
+    return 0;
+  }
   const expected = hash('Bearer ' + adminSecret);
   const cookieName = secureCookies ? '__Host-labbb_session' : 'labbb_session_dev';
   const cookie = (session, maxAge) => cookieName + '=' + session + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + maxAge + (secureCookies ? '; Secure' : '');
@@ -46,6 +63,11 @@ export function createActivationServer(core, { adminSecret, origin, secureCookie
       const path = req.url;
       if (req.method !== 'POST') return send(res,405,{error:'Solicitud no permitida'},{Allow:'POST'});
       const admin = path === '/api/admin/issue' || path === '/api/admin/revoke';
+      const category = admin ? 'admin' : path === '/api/activate' ? 'activate' : path === '/api/session' ? 'session' : null;
+      if (category) {
+        const retry = consume(category, admin ? adminLimit : category === 'activate' ? activationLimit : sessionLimit);
+        if (retry) return send(res,429,{error:'Demasiadas solicitudes. Intentá nuevamente más tarde.'},{'Retry-After':String(retry)});
+      }
       if (admin) {
         if (req.headers.origin && req.headers.origin !== origin) return send(res,403,{error:'Solicitud no permitida'});
         if (!timingSafeEqual(hash(req.headers.authorization || ''),expected)) return send(res,401,{error:'Acceso no autorizado'});
