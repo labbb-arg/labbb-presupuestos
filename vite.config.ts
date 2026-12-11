@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig({
+export default defineConfig(({mode}) => ({
   base: './',
   plugins: [
     react(),
@@ -15,6 +15,6 @@ export default defineConfig({
       workbox: { globPatterns: ['**/*.{js,css,html,svg}'], navigateFallback: 'index.html' },
     }),
   ],
-  server: { port: 5178, strictPort: true },
-  preview: { port: 4178, strictPort: true },
-});
+  server: { port: 5178, strictPort: true, ...(mode === 'commercial' ? { proxy: { '/api': 'http://127.0.0.1:8787' } } : {}) },
+  preview: { port: 4178, strictPort: true, ...(mode === 'commercial' ? { proxy: { '/api': 'http://127.0.0.1:8787' } } : {}) },
+}));
