@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { createHashRouter, RouterProvider, Link } from 'react-router-dom';
 import { StoreProvider } from './store';
 import { ActivationGate } from './components/ActivationGate';
+import { LicenseAdmin } from './components/LicenseAdmin';
 import { Layout } from './components/Layout';
 import { Dashboard } from './pages/Dashboard';
 import { Quotations } from './pages/Quotations';
@@ -62,7 +63,7 @@ const AppRoot = () => <StoreProvider><RouterProvider router={router} /></StorePr
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ErrorBoundary>
-      {import.meta.env.MODE === 'commercial' ? <ActivationGate><AppRoot /></ActivationGate> : <AppRoot />}
+      {import.meta.env.MODE === 'commercial' ? (location.pathname === '/admin/' || location.pathname === '/admin' ? <LicenseAdmin /> : <ActivationGate><AppRoot /></ActivationGate>) : <AppRoot />}
     </ErrorBoundary>
   </React.StrictMode>,
 );
