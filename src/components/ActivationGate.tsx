@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Field } from './ui';
+import { STORAGE_KEY, downloadText } from '../lib/storage';
 
 type State = 'checking' | 'locked' | 'active' | 'unavailable';
 async function request(path: string, body: object, signal?: AbortSignal) {
@@ -14,6 +15,15 @@ export function ActivationGate({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [backupNotice, setBackupNotice] = useState('');
+  function exportLocalData() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw === null) { setBackupNotice('No hay datos guardados en este navegador.'); return; }
+      downloadText(raw, 'labbb-presupuestos-datos-locales.backup.json');
+      setBackupNotice('Copia preparada. Revisá las descargas y guardala en un lugar seguro.');
+    } catch { setBackupNotice('No se pudo acceder a los datos locales. No borres los datos del navegador.'); }
+  }
   useEffect(() => {
     const controller = new AbortController();
     request('session', {}, controller.signal).then(async response => {
@@ -66,5 +76,11 @@ export function ActivationGate({ children }: { children: ReactNode }) {
         <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Activando…' : 'Activar producto'}</button>
         <p>Si ya activaste tu compra y necesitás recuperar el acceso, contactá a Labbb. No borres los datos de tu navegador.</p>
       </form>}
+    {state !== 'checking' && <section>
+      <h2>Tus datos locales</h2>
+      <p>Podés descargar tus presupuestos guardados aunque no podamos verificar tu licencia. La copia incluye datos privados y no está cifrada.</p>
+      <button type="button" className="btn" onClick={exportLocalData}>Descargar mis datos locales</button>
+      {backupNotice && <p role="status">{backupNotice}</p>}
+    </section>}
   </main>;
 }
