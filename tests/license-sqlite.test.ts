@@ -1,0 +1,74 @@
+import { describe, it, expect, afterEach } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
+// @ts-expect-error Prototype JavaScript module lacks declarations.
+import { createLicenseCore } from '../server/license-core.mjs';
+// @ts-expect-error Prototype JavaScript module lacks declarations.
+import { openLicenseRepository } from '../server/license-sqlite.mjs';
+
+const directories: string[] = [];
+const connections: {close():void}[] = [];
+function fixture() {
+  const dir=mkdtempSync(join(tmpdir(),'labbb-license-'));
+  directories.push(dir);
+  const filename=join(dir,'licenses.sqlite');
+  const open=()=>{const repo=openLicenseRepository(filename);connections.push(repo);return repo;};
+  const repo=open();
+  return {filename,repo,open,core:createLicenseCore(repo)};
+}
+afterEach(()=>{
+  for(const c of connections.splice(0)) {try {c.close();} catch {}}
+  for(const dir of directories.splice(0)) rmSync(dir,{recursive:true,force:true});
+});
+describe('real SQLite license persistence',()=>{
+  it('preserves licenses and sessions across database close and reopen',()=>{
+    const {repo,core,open}=fixture();
+    const purchase=core.issueVerifiedPurchase('test-purchase');
+    const session=core.redeem(purchase.activationCode);
+    repo.close();
+    const restored=createLicenseCore(open());
+    expect(restored.verify(session.session)).toBe(true);
+    expect(restored.redeem(purchase.activationCode)).toBeNull();
+  });
+  it('enforces purchase uniqueness across connections',()=>{
+    const {core,open}=fixture();
+    core.issueVerifiedPurchase('same-purchase');
+    expect(()=>createLicenseCore(open()).issueVerifiedPurchase('same-purchase')).toThrow();
+  });
+  it('permits only one redemption across independent database connections',()=>{
+    const {core,open}=fixture();
+    const second=createLicenseCore(open());
+    const purchase=core.issueVerifiedPurchase('test-purchase');
+    expect(core.redeem(purchase.activationCode)).not.toBeNull();
+    expect(second.redeem(purchase.activationCode)).toBeNull();
+  });
+  it('rolls back consumption if session insertion fails',()=>{
+    const {filename,repo,core}=fixture();
+    const purchase=core.issueVerifiedPurchase('test-purchase');
+    const hash=createHash('sha256').update(purchase.activationCode).digest('hex');
+    const raw=new DatabaseSync(filename);
+    try {
+      raw.exec("CREATE TRIGGER fail_session BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT,'simulated failure'); END;");
+      expect(()=>repo.redeemAtomically(hash,{sessionHash:'test-hash',expires:Date.now()+1000},Date.now())).toThrow('simulated failure');
+      expect(raw.prepare('SELECT redeemed_at FROM licenses WHERE id=?').get(purchase.id)?.redeemed_at).toBeNull();
+      raw.exec('DROP TRIGGER fail_session');
+      expect(core.redeem(purchase.activationCode)).not.toBeNull();
+    } finally {raw.close();}
+  });
+  it('persists revocation and stores only credential hashes',()=>{
+    const {filename,core,open}=fixture();
+    const p=core.issueVerifiedPurchase('test-purchase');
+    const s=core.redeem(p.activationCode);
+    core.revoke(p.id);
+    expect(createLicenseCore(open()).verify(s.session)).toBe(false);
+    const raw=new DatabaseSync(filename);
+    try {
+      const records=JSON.stringify([raw.prepare('SELECT * FROM licenses').all(),raw.prepare('SELECT * FROM sessions').all()]);
+      expect(records).not.toContain(p.activationCode);
+      expect(records).not.toContain(s.session);
+    } finally {raw.close();}
+  });
+});
