@@ -2,6 +2,7 @@ import React, { Component, type ErrorInfo, type ReactNode } from 'react';
 import ReactDOM from 'react-dom/client';
 import { createHashRouter, RouterProvider, Link } from 'react-router-dom';
 import { StoreProvider } from './store';
+import { ActivationGate } from './components/ActivationGate';
 import { Layout } from './components/Layout';
 import { Dashboard } from './pages/Dashboard';
 import { Quotations } from './pages/Quotations';
@@ -56,12 +57,12 @@ const router = createHashRouter([
     ],
   },
 ]);
+// Existing public demo remains ungated. Commercial builds must explicitly use --mode commercial.
+const AppRoot = () => <StoreProvider><RouterProvider router={router} /></StoreProvider>;
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ErrorBoundary>
-      <StoreProvider>
-        <RouterProvider router={router} />
-      </StoreProvider>
+      {import.meta.env.MODE === 'commercial' ? <ActivationGate><AppRoot /></ActivationGate> : <AppRoot />}
     </ErrorBoundary>
   </React.StrictMode>,
 );
