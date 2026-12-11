@@ -25,8 +25,27 @@ export function openLicenseRepository(filename) {
   const sessionInsert = db.prepare('INSERT INTO sessions (session_hash,license_id,expires) VALUES (?,?,?)');
   const verify = db.prepare('SELECT 1 AS active FROM sessions s JOIN licenses l ON l.id=s.license_id WHERE s.session_hash=? AND s.expires>? AND l.revoked_at IS NULL');
   const revoke = db.prepare('UPDATE licenses SET revoked_at=? WHERE id=? AND revoked_at IS NULL');
+  const reset = db.prepare('UPDATE licenses SET activation_hash=?, activation_expires=?, redeemed_at=NULL WHERE id=? AND revoked_at IS NULL RETURNING id');
+  const deleteSessions = db.prepare('DELETE FROM sessions WHERE license_id=?');
+  db.exec('CREATE TABLE IF NOT EXISTS license_recoveries (id INTEGER PRIMARY KEY, license_id TEXT NOT NULL REFERENCES licenses(id), recovered_at INTEGER NOT NULL) STRICT;');
+  const auditRecovery = db.prepare('INSERT INTO license_recoveries (license_id,recovered_at) VALUES (?,?)');
   const list = db.prepare('SELECT id, payment_reference AS paymentReference, activation_expires AS activationExpires, redeemed_at AS redeemedAt, revoked_at AS revokedAt FROM licenses ORDER BY rowid DESC LIMIT ? OFFSET ?');
   return {
+    recoverAtomically(id, hash, expires, at) {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const row = reset.get(hash, expires, id);
+        if (row) {
+          deleteSessions.run(id);
+          auditRecovery.run(id, at);
+        }
+        db.exec('COMMIT');
+        return Boolean(row);
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    },
     list(limit, offset) { return list.all(limit, offset); },
     issue(record) {
       issue.run(record.id, record.paymentReference, record.activationHash, record.activationExpires);
