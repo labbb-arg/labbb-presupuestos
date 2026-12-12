@@ -188,6 +188,17 @@ jobs:
               assert len(images.splitlines()) > 2, 'Logo missing'
           print('Direct PDF content and logo checks passed')
           PY
+      - name: Generate disposable offline test key
+        run: |
+          node --input-type=module <<'JS'
+          import { generateKeyPairSync } from 'node:crypto';
+          import { appendFileSync, writeFileSync } from 'node:fs';
+          import { join } from 'node:path';
+          const pair=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+          const file=join(process.env.RUNNER_TEMP,'labbb-offline-test.pem');
+          writeFileSync(file,pair.privateKey.export({type:'pkcs8',format:'pem'}),{mode:0o600,flag:'wx'});
+          appendFileSync(process.env.GITHUB_ENV,'LABBB_OFFLINE_PRIVATE_KEY_FILE='+file+'\nVITE_LABBB_OFFLINE_PUBLIC_KEY='+pair.publicKey.export({type:'spki',format:'der'}).toString('base64url')+'\n');
+          JS
       - name: Build commercial mode
         run: pnpm run build --mode commercial
       - name: Commercial activation browser test
