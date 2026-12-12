@@ -63,3 +63,44 @@ test('administrator verifies purchase, prepares delivery, and revokes through UI
     await expect(page.getByLabel('Credencial administrativa')).toHaveValue('');
   } finally {await context.close();}
 });
+
+test('signed offline grace survives API outage and is cleared on online revocation', async ({page,request})=>{
+  const headers={Authorization:'Bearer '+process.env.LABBB_ADMIN_SECRET};
+  const issued=await request.post('http://127.0.0.1:8787/api/admin/issue',{headers,data:{paymentReference:randomUUID()}});
+  expect(issued.status()).toBe(201);
+  const {id,activationCode}=await issued.json();
+  await page.goto('/#/quotations/new');
+  await page.getByLabel('Código de activación').fill(activationCode);
+  await page.getByRole('button',{name:'Activar producto',exact:true}).click();
+  await expect(page.getByLabel('Nombre del cliente *',{exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>localStorage.getItem('labbb:offline-grant:v1'))).toMatch(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+  const outage='**/api/session';
+  await page.route(outage,route=>route.fulfill({status:503,contentType:'application/json',body:'{}'}));
+  await page.reload();
+  await expect(page.getByText('Sin conexión con Labbb.',{exact:false})).toBeVisible();
+  await page.getByLabel('Nombre del cliente *',{exact:true}).fill('Cliente offline F07');
+  await page.getByLabel('Ítem 1 nombre',{exact:true}).fill('Servicio offline');
+  await page.getByLabel('Ítem 1 precio unitario',{exact:true}).fill('100');
+  await page.getByRole('button',{name:'Guardar y previsualizar',exact:true}).first().click();
+  await expect(page.getByRole('article')).toContainText('Cliente offline F07');
+  expect((await request.post('http://127.0.0.1:8787/api/admin/revoke',{headers,data:{id}})).status()).toBe(200);
+  await page.unroute(outage);
+  await page.getByRole('button',{name:'Verificar conexión'}).click();
+  await expect(page.getByLabel('Código de activación')).toBeVisible();
+  expect(await page.evaluate(()=>localStorage.getItem('labbb:offline-grant:v1'))).toBeNull();
+  const raw=await page.evaluate(()=>localStorage.getItem('quotation-manager:v1'));
+  expect(raw).toContain('Cliente offline F07');
+  const downloadPromise=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Descargar mis datos locales'}).click();
+  const download=await downloadPromise;
+  expect(download.suggestedFilename()).toBe('labbb-presupuestos-datos-locales.backup.json');
+});
+test('missing or modified offline grants cannot unlock an unverified browser',async({page})=>{
+  await page.route('**/api/session',route=>route.abort('failed'));
+  await page.goto('/');
+  await expect(page.getByText('No pudimos verificar tu acceso.',{exact:false})).toBeVisible();
+  await page.evaluate(()=>localStorage.setItem('labbb:offline-grant:v1','invalid.invalid'));
+  await page.reload();
+  await expect(page.getByText('No pudimos verificar tu acceso.',{exact:false})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Descargar mis datos locales'})).toBeVisible();
+});
