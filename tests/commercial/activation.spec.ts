@@ -104,3 +104,31 @@ test('missing or modified offline grants cannot unlock an unverified browser',as
   await expect(page.getByText('No pudimos verificar tu acceso.',{exact:false})).toBeVisible();
   await expect(page.getByRole('button',{name:'Descargar mis datos locales'})).toBeVisible();
 });
+
+test('activated buyer can reopen cached application with all network access disabled',async({page,context,request})=>{
+  const headers={Authorization:'Bearer '+process.env.LABBB_ADMIN_SECRET};
+  const issued=await request.post('http://127.0.0.1:8787/api/admin/issue',{headers,data:{paymentReference:randomUUID()}});
+  expect(issued.status()).toBe(201);
+  const {activationCode}=await issued.json();
+  await page.goto('/#/quotations/new');
+  await page.getByLabel('Código de activación').fill(activationCode);
+  await page.getByRole('button',{name:'Activar producto',exact:true}).click();
+  await expect(page.getByLabel('Nombre del cliente *',{exact:true})).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true);
+  expect(await page.evaluate(()=>localStorage.getItem('labbb:offline-grant:v1'))).toBeTruthy();
+  try {
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByText('Sin conexión con Labbb.',{exact:false})).toBeVisible({timeout:20000});
+    await page.getByLabel('Nombre del cliente *',{exact:true}).fill('Cliente desconexión total');
+    await page.getByLabel('Ítem 1 nombre',{exact:true}).fill('Servicio sin red');
+    await page.getByLabel('Ítem 1 precio unitario',{exact:true}).fill('250');
+    await page.getByRole('button',{name:'Guardar y previsualizar',exact:true}).first().click();
+    await expect(page.getByRole('article')).toContainText('Cliente desconexión total');
+    await page.reload();
+    await expect(page.getByRole('article')).toContainText('Cliente desconexión total',{timeout:20000});
+    await context.setOffline(false);
+    await expect(page.getByText('Sin conexión con Labbb.',{exact:false})).toHaveCount(0,{timeout:20000});
+    await expect(page.getByRole('article')).toContainText('Cliente desconexión total');
+  } finally {await context.setOffline(false);}
+});
