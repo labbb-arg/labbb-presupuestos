@@ -3,7 +3,7 @@ import { Field } from './ui';
 import { STORAGE_KEY, downloadText } from '../lib/storage';
 import { verifyOfflineGrant } from '../lib/offlineGrant';
 import { hasUnsavedEditors } from '../lib/unsavedGuard';
-const RECHECK_MS = 30_000;
+const RECHECK_MS = 5 * 60_000;
 const GRANT_KEY = 'labbb:offline-grant:v1';
 const PUBLIC_KEY = import.meta.env.VITE_LABBB_OFFLINE_PUBLIC_KEY || '';
 function clearGrant() { try { localStorage.removeItem(GRANT_KEY); } catch { /* storage unavailable */ } }
