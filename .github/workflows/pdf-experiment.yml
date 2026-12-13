@@ -24,6 +24,8 @@ jobs:
         run: pnpm audit --audit-level high
       - name: Unit tests
         run: pnpm test
+      - name: Synthetic license load benchmark
+        run: node experiments/license-load.mjs
       - name: Build
         run: pnpm run build
       - name: Inspect bundled font and license files
