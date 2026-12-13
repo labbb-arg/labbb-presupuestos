@@ -132,3 +132,26 @@ test('activated buyer can reopen cached application with all network access disa
     await expect(page.getByRole('article')).toContainText('Cliente desconexión total');
   } finally {await context.setOffline(false);}
 });
+
+test('30-second session check detects revocation without reload and preserves dirty quotation until saved',async({page,request})=>{
+  test.setTimeout(90000);
+  const headers={Authorization:'Bearer '+process.env.LABBB_ADMIN_SECRET};
+  const issued=await request.post('http://127.0.0.1:8787/api/admin/issue',{headers,data:{paymentReference:randomUUID()}});
+  expect(issued.status()).toBe(201);
+  const {id,activationCode}=await issued.json();
+  await page.goto('/#/quotations/new');
+  await page.getByLabel('Código de activación').fill(activationCode);
+  await page.getByRole('button',{name:'Activar producto',exact:true}).click();
+  await page.getByLabel('Nombre del cliente *',{exact:true}).fill('Cliente borrador pendiente');
+  await page.getByLabel('Ítem 1 nombre',{exact:true}).fill('Servicio pendiente');
+  await page.getByLabel('Ítem 1 precio unitario',{exact:true}).fill('150');
+  const started=Date.now();
+  expect((await request.post('http://127.0.0.1:8787/api/admin/revoke',{headers,data:{id}})).status()).toBe(200);
+  await expect(page.getByText('No pudimos renovar tu autorización.',{exact:false})).toBeVisible({timeout:38000});
+  expect(Date.now()-started).toBeLessThan(38000);
+  await expect(page.getByLabel('Nombre del cliente *',{exact:true})).toHaveValue('Cliente borrador pendiente');
+  await page.getByRole('button',{name:'Guardar y previsualizar',exact:true}).first().click();
+  await expect(page.getByLabel('Código de activación')).toBeVisible();
+  expect(await page.evaluate(()=>localStorage.getItem('quotation-manager:v1'))).toContain('Cliente borrador pendiente');
+  expect(await page.evaluate(()=>localStorage.getItem('labbb:offline-grant:v1'))).toBeNull();
+});
