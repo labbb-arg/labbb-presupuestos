@@ -4,6 +4,8 @@ import {
   isValidElement,
   useEffect,
   useId,
+  useRef,
+  useLayoutEffect,
   type ReactElement,
   type ReactNode,
 } from 'react';
@@ -11,6 +13,7 @@ import { useBlocker } from 'react-router-dom';
 import { FileText, Plus, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { Status } from '../types';
+import { setEditorDirty } from '../lib/unsavedGuard';
 
 export function PageHeader({
   eyebrow,
@@ -121,6 +124,11 @@ export function Modal({
   );
 }
 export function useUnsavedChanges(dirty: boolean) {
+  const id = useRef(Symbol('editor'));
+  useLayoutEffect(() => {
+    setEditorDirty(id.current, dirty);
+    return () => setEditorDirty(id.current, false);
+  }, [dirty]);
   const blocker = useBlocker(dirty);
   useEffect(() => {
     if (blocker.state === 'blocked') {
