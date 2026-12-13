@@ -270,3 +270,19 @@ it('rejects random well-formed tokens without consuming authenticated buyer budg
   const headers={Cookie:response.headers.get('set-cookie')!.split(';')[0]};
   expect((await post('/api/session',{},headers)).status).toBe(200);
 });
+
+describe('commercial purchase reference idempotence',()=>{
+  it('rejects concurrent duplicate registrations with an explicit conflict and preserves the original license',async()=>{
+    const {post,admin}=await setup();
+    const responses=await Promise.all([1,2].map(()=>post('/api/admin/issue',{paymentReference:'same-payment'},admin)));
+    expect(responses.map(r=>r.status).sort()).toEqual([201,409]);
+    const issued=await responses.find(r=>r.status===201)!.json();
+    const conflict=await responses.find(r=>r.status===409)!.json();
+    expect(conflict.error).toContain('ya tiene una licencia');
+    expect(conflict.activationCode).toBeUndefined();
+    const list=await (await post('/api/admin/list',{},admin)).json();
+    expect(list.licenses).toHaveLength(1);
+    expect(list.licenses[0].id).toBe(issued.id);
+    expect((await post('/api/activate',{code:issued.activationCode})).status).toBe(200);
+  });
+});
