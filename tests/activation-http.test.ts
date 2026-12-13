@@ -258,3 +258,15 @@ describe('bounded individual session budgets',()=>{
     expect((await post('/api/session',{},hb)).status).toBe(200);
   });
 });
+
+it('rejects random well-formed tokens without consuming authenticated buyer budgets',async()=>{
+  const {post,issue}=await setup(false,{maxSessionBuckets:1,sessionLimit:1});
+  for(let i=0;i<10;i++){
+    const fake=randomBytes(32).toString('base64url');
+    expect((await post('/api/session',{}, {Cookie:'labbb_session_dev='+fake})).status).toBe(401);
+  }
+  const p=await issue();
+  const response=await post('/api/activate',{code:p.activationCode});
+  const headers={Cookie:response.headers.get('set-cookie')!.split(';')[0]};
+  expect((await post('/api/session',{},headers)).status).toBe(200);
+});
