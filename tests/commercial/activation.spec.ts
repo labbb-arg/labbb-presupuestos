@@ -171,3 +171,49 @@ test('returning to a visible tab checks revocation without waiting for periodic 
   await response;
   await expect(page.getByLabel('Código de activación')).toBeVisible();
 });
+
+test('administrator recovers a lost delivery without duplicating purchase or erasing buyer data',async({page,browser,request})=>{
+  const headers={Authorization:'Bearer '+process.env.LABBB_ADMIN_SECRET};
+  const reference='recovery-'+randomUUID();
+  const issued=await request.post('http://127.0.0.1:8787/api/admin/issue',{headers,data:{paymentReference:reference}});
+  expect(issued.status()).toBe(201);
+  const original=await issued.json();
+  const context=await browser.newContext({baseURL:'http://127.0.0.1:4178'});
+  try {
+    const buyer=await context.newPage();
+    await buyer.goto('/#/quotations/new');
+    await buyer.getByLabel('Código de activación').fill(original.activationCode);
+    await buyer.getByRole('button',{name:'Activar producto',exact:true}).click();
+    await buyer.getByLabel('Nombre del cliente *',{exact:true}).fill('Cliente recuperación');
+    await buyer.getByLabel('Ítem 1 nombre',{exact:true}).fill('Servicio recuperable');
+    await buyer.getByLabel('Ítem 1 precio unitario',{exact:true}).fill('200');
+    await buyer.getByRole('button',{name:'Guardar y previsualizar',exact:true}).first().click();
+    await expect(buyer.getByRole('article')).toContainText('Cliente recuperación');
+    await page.goto('/admin/');
+    await page.getByLabel('Credencial administrativa').fill(process.env.LABBB_ADMIN_SECRET!);
+    await page.getByRole('button',{name:'Ingresar',exact:true}).click();
+    await page.getByLabel('Referencia de pago').fill(reference);
+    await page.getByLabel('Confirmo que verifiqué el pago recibido.').check();
+    await page.getByRole('button',{name:'Generar licencia'}).click();
+    await expect(page.getByRole('status')).toContainText('Esta referencia de pago ya tiene una licencia');
+    await expect(page.getByLabel('Mensaje de entrega')).toHaveCount(0);
+    const row=page.getByRole('row').filter({hasText:reference});
+    await expect(row).toHaveCount(1);
+    await row.getByRole('button',{name:'Recuperar acceso',exact:true}).click();
+    await expect(page.getByRole('button',{name:'Confirmar recuperación'})).toBeDisabled();
+    await page.getByLabel('Confirmo que verifiqué al comprador original.').check();
+    await page.getByRole('button',{name:'Confirmar recuperación'}).click();
+    const message=page.getByLabel('Mensaje de entrega');
+    await expect(message).toBeVisible();
+    const delivery=await message.inputValue();
+    expect(delivery).toContain('recuperar el acceso');
+    const code=delivery.match(/código: ([A-Za-z0-9_-]{43})\./)?.[1];
+    expect(code).toBeTruthy();
+    expect(code).not.toBe(original.activationCode);
+    await buyer.reload();
+    await buyer.getByLabel('Código de activación').fill(code!);
+    await buyer.getByRole('button',{name:'Activar producto',exact:true}).click();
+    await expect(buyer.getByRole('article')).toContainText('Cliente recuperación');
+    await expect(row).toHaveCount(1);
+  } finally {await context.close();}
+});
