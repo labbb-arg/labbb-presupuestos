@@ -210,7 +210,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: browser-pdf-test-results
-          path: test-results
+          path: |
+            test-results
+            commercial-test-results/**/error-context.md
           retention-days: 7
       - name: Preserve sample PDF
         if: success()
