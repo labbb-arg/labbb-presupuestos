@@ -58,7 +58,7 @@ export function ActivationGate({ children }: { children: ReactNode }) {
       if (response.status === 401 || response.status === 403) {
         clearGrant(); setOfflineExpires(null); restrict('locked'); return;
       }
-      if (response.status >= 500) { await fallback(); return; }
+      if (response.status >= 500 || response.status === 429) { await fallback(); return; }
       if (!response.ok) { restrict('unavailable'); return; }
       try {
         const data = await response.json();
@@ -83,6 +83,8 @@ export function ActivationGate({ children }: { children: ReactNode }) {
     if (pendingRestriction) return;
     const recheck = () => setAttempt(n => n + 1);
     const interval = window.setInterval(recheck, RECHECK_MS);
+    const onVisible = () => { if (document.visibilityState === 'visible') recheck(); };
+    document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('online', recheck);
     window.addEventListener('offline', recheck);
     const expiry = state === 'offline' && offlineExpires !== null
@@ -90,6 +92,7 @@ export function ActivationGate({ children }: { children: ReactNode }) {
     return () => {
       window.clearInterval(interval);
       if (expiry !== undefined) window.clearTimeout(expiry);
+      document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', recheck);
       window.removeEventListener('offline', recheck);
     };
