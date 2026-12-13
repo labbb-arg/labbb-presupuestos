@@ -30,16 +30,35 @@ function onlyField(body, key) {
 
 // Local development API. Production deployment requires TLS, proxy coordination,
 // distributed abuse controls and a final admin authentication review.
-export function createActivationServer(core, { adminSecret, origin, secureCookies = true, rateWindowMs = 60000, activationLimit = 20, adminLimit = 30, sessionLimit = 120, clock = Date.now, offlineGrantSigner } = {}) {
+export function createActivationServer(core, { adminSecret, origin, secureCookies = true, rateWindowMs = 60000, activationLimit = 20, adminLimit = 30, sessionLimit = 120, perSessionLimit = 12, maxSessionBuckets = 10000, clock = Date.now, offlineGrantSigner } = {}) {
   if (typeof adminSecret !== 'string' || adminSecret.length < 43) throw new Error('Missing strong administrator secret');
   if (typeof origin !== 'string' || new URL(origin).origin !== origin) throw new Error('Invalid configured origin');
   if (secureCookies && !origin.startsWith('https://')) throw new Error('HTTPS origin required');
-  for (const n of [rateWindowMs, activationLimit, adminLimit, sessionLimit]) {
+  for (const n of [rateWindowMs, activationLimit, adminLimit, sessionLimit, perSessionLimit, maxSessionBuckets]) {
     if (!Number.isSafeInteger(n) || n < 1) throw new Error('Invalid rate limit configuration');
   }
   // Bounded process-wide buckets; do not trust client-supplied forwarded IP headers.
   // Proxy-level per-client limits are required before public deployment.
   const buckets = new Map();
+  const sessionBuckets = new Map();
+  let nextSweep = 0;
+  function consumeSession(session) {
+    const now = clock();
+    if (now >= nextSweep) {
+      for (const [key, bucket] of sessionBuckets) if (bucket.until <= now) sessionBuckets.delete(key);
+      nextSweep = now + rateWindowMs;
+    }
+    const key = hash(session).toString('hex');
+    let bucket = sessionBuckets.get(key);
+    if (!bucket || now >= bucket.until) {
+      if (!bucket && sessionBuckets.size >= maxSessionBuckets) return Math.max(1, Math.ceil(rateWindowMs / 1000));
+      bucket = {count:0, until:now+rateWindowMs};
+      sessionBuckets.set(key,bucket);
+    }
+    if (bucket.count >= perSessionLimit) return Math.max(1,Math.ceil((bucket.until-now)/1000));
+    bucket.count++;
+    return 0;
+  }
   function consume(key, limit) {
     const now = clock();
     let bucket = buckets.get(key);
@@ -65,7 +84,7 @@ export function createActivationServer(core, { adminSecret, origin, secureCookie
       if (req.method !== 'POST') return send(res,405,{error:'Solicitud no permitida'},{Allow:'POST'});
       const admin = ['/api/admin/issue','/api/admin/revoke','/api/admin/list','/api/admin/recover'].includes(path);
       const category = admin ? 'admin' : path === '/api/activate' ? 'activate' : path === '/api/session' ? 'session' : null;
-      if (category) {
+      if (category && category !== 'session') {
         const retry = consume(category, admin ? adminLimit : category === 'activate' ? activationLimit : sessionLimit);
         if (retry) return send(res,429,{error:'Demasiadas solicitudes. Intentá nuevamente más tarde.'},{'Retry-After':String(retry)});
       }
@@ -110,6 +129,11 @@ export function createActivationServer(core, { adminSecret, origin, secureCookie
         const cookies = (req.headers.cookie || '').split(';').map(x=>x.trim());
         const matches = cookies.filter(x=>x.startsWith(cookieName+'='));
         const session = matches.length === 1 ? matches[0].slice(cookieName.length+1) : '';
+        if (!/^[A-Za-z0-9_-]{43}$/.test(session)) return send(res,401,{active:false});
+        const perRetry = consumeSession(session);
+        if (perRetry) return send(res,429,{error:'Demasiadas solicitudes.'},{'Retry-After':String(perRetry)});
+        const retry = consume('session',sessionLimit);
+        if (retry) return send(res,429,{error:'Demasiadas solicitudes.'},{'Retry-After':String(retry)});
         const renewed = core.renew(session);
         if (!renewed) return send(res,401,{active:false});
         const maxAge = Math.max(0,Math.floor((renewed.expires-Date.now())/1000));
