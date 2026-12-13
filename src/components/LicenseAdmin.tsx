@@ -11,6 +11,7 @@ export function LicenseAdmin() {
   const [licenses, setLicenses] = useState<License[]>([]);
   const [offset, setOffset] = useState(0);
   const [issued, setIssued] = useState<{ id: string; activationCode: string } | null>(null);
+  const [deliveryKind, setDeliveryKind] = useState<'purchase' | 'recovery'>('purchase');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [revoke, setRevoke] = useState<License | null>(null);
@@ -27,6 +28,7 @@ export function LicenseAdmin() {
       throw new Error('Acceso administrativo no autorizado.');
     }
     if (response.status === 429) throw new Error('Demasiadas solicitudes. Intentá más tarde.');
+    if (response.status === 409 && path === 'issue') throw new Error('Esta referencia de pago ya tiene una licencia. Consultá el listado y, si corresponde, recuperá el acceso del comprador original. No generes otra compra.');
     if (!response.ok) throw new Error('No se pudo completar la operación. Revisá los datos y consultá las licencias antes de reintentar.');
     return response.json();
   }
@@ -46,7 +48,7 @@ export function LicenseAdmin() {
     if (!confirmed || !/^[A-Za-z0-9_-]{1,100}$/.test(reference.trim()) || issued || recover || revoke) return;
     void run(async () => {
       const result = await call('issue', { paymentReference: reference.trim() });
-      setIssued(result); setReference(''); setConfirmed(false);
+      setDeliveryKind('purchase'); setIssued(result); setReference(''); setConfirmed(false);
       setNotice('Licencia generada. Copiá el código antes de cerrar esta pantalla.');
       await load();
     });
@@ -55,10 +57,11 @@ export function LicenseAdmin() {
     setAuthenticated(false); setSecret(''); setLicenses([]); setIssued(null);
     setReference(''); setConfirmed(false); setNotice(''); setRevoke(null); setRecover(null); setVerifiedBuyer(false); setOffset(0);
   }
-  const delivery = issued ? '¡Gracias por tu compra! Ingresá a Labbb Presupuestos en ' + location.origin + '/ y activá tu producto con este código: ' + issued.activationCode + '. No compartas el código con otras personas.' : '';
+  const delivery = issued ? (deliveryKind === 'purchase' ? '¡Gracias por tu compra! ' : 'Te enviamos tu nuevo código para recuperar el acceso. ') + 'Ingresá a Labbb Presupuestos en ' + location.origin + '/ y activá tu producto con este código: ' + issued.activationCode + '. No compartas el código con otras personas.' : '';
   return <main className="fatal-error">
     <h1>Labbb · Administración de licencias</h1>
     <p>Entorno administrativo experimental. No verifica pagos automáticamente.</p>
+    <p>Antes de generar una licencia, comprobá el ingreso efectivo en tu cuenta de cobros, el importe acordado, la moneda y que la operación corresponda a este producto. No aceptes capturas de pantalla como única evidencia.</p>
     {!authenticated ? <form onSubmit={event => { event.preventDefault(); void run(() => load()); }}>
       <label htmlFor="admin-key">Credencial administrativa</label>
       <input id="admin-key" type="password" autoComplete="off" required value={secret} onChange={event => setSecret(event.target.value)} disabled={busy} />
@@ -96,7 +99,7 @@ export function LicenseAdmin() {
         <button className="btn" disabled={busy} onClick={() => { setRecover(null); setVerifiedBuyer(false); }}>Cancelar recuperación</button>
         <button className="btn btn-primary" disabled={busy || !verifiedBuyer || Boolean(issued)} onClick={() => void run(async () => {
           const result = await call('recover', { id: recover.id, verifiedOriginalBuyer: true });
-          setIssued(result); setRecover(null); setVerifiedBuyer(false);
+          setDeliveryKind('recovery'); setIssued(result); setRecover(null); setVerifiedBuyer(false);
           setNotice('Nuevo código generado. Entregalo únicamente al comprador verificado.');
           await load(offset);
         })}>Confirmar recuperación</button>
