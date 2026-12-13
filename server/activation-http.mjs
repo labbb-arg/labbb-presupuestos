@@ -130,6 +130,9 @@ export function createActivationServer(core, { adminSecret, origin, secureCookie
         const matches = cookies.filter(x=>x.startsWith(cookieName+'='));
         const session = matches.length === 1 ? matches[0].slice(cookieName.length+1) : '';
         if (!/^[A-Za-z0-9_-]{43}$/.test(session)) return send(res,401,{active:false});
+        // Unauthenticated tokens cannot allocate a buyer bucket or consume buyer capacity.
+        // A reverse proxy must separately limit unauthenticated lookups in production.
+        if (!core.verify(session)) return send(res,401,{active:false});
         const perRetry = consumeSession(session);
         if (perRetry) return send(res,429,{error:'Demasiadas solicitudes.'},{'Retry-After':String(perRetry)});
         const retry = consume('session',sessionLimit);
