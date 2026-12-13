@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -8,6 +8,9 @@ import { createHash } from 'node:crypto';
 import { createLicenseCore } from '../server/license-core.mjs';
 // @ts-expect-error Prototype JavaScript module lacks declarations.
 import { openLicenseRepository } from '../server/license-sqlite.mjs';
+
+// @ts-expect-error Prototype JavaScript module lacks declarations.
+import { createLicenseSnapshot, verifyLicenseSnapshot } from '../server/license-backup.mjs';
 
 const directories: string[] = [];
 const connections: {close():void}[] = [];
@@ -151,5 +154,34 @@ describe('low-write session heartbeat',()=>{
       core.revoke(p.id);
       expect(core.renew(session.session)).toBeNull();
     } finally {raw.close();}
+  });
+});
+
+describe('license database snapshots',()=>{
+  it('restores a consistent snapshot with active and revoked licenses while source remains open',async()=>{
+    const {filename,core}=fixture();
+    const a=core.issueVerifiedPurchase('backup-active');
+    const b=core.issueVerifiedPurchase('backup-revoked');
+    const sa=core.redeem(a.activationCode);
+    const sb=core.redeem(b.activationCode);
+    core.revoke(b.id);
+    const dest=filename+'.snapshot';
+    expect(await createLicenseSnapshot(filename,dest)).toEqual({licenses:2,sessions:2});
+    expect(statSync(dest).mode&0o777).toBe(0o600);
+    const restored=openLicenseRepository(dest);connections.push(restored);
+    const restoredCore=createLicenseCore(restored);
+    expect(restoredCore.verify(sa.session)).toBe(true);
+    expect(restoredCore.verify(sb.session)).toBe(false);
+    expect(restoredCore.redeem(a.activationCode)).toBeNull();
+    expect(()=>restoredCore.issueVerifiedPurchase('backup-active')).toThrow();
+    await expect(createLicenseSnapshot(filename,dest)).rejects.toThrow();
+    expect(verifyLicenseSnapshot(dest)).toEqual({licenses:2,sessions:2});
+  });
+  it('rejects corrupt snapshots and refuses to overwrite the source',async()=>{
+    const {filename}=fixture();
+    const dest=filename+'.corrupt';
+    writeFileSync(dest,'not a database');
+    expect(()=>verifyLicenseSnapshot(dest)).toThrow();
+    await expect(createLicenseSnapshot(filename,filename)).rejects.toThrow();
   });
 });
