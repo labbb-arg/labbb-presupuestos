@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Field } from './ui';
 import { STORAGE_KEY, downloadText } from '../lib/storage';
 import { verifyOfflineGrant } from '../lib/offlineGrant';
+import { hasUnsavedEditors } from '../lib/unsavedGuard';
 const GRANT_KEY = 'labbb:offline-grant:v1';
 const PUBLIC_KEY = import.meta.env.VITE_LABBB_OFFLINE_PUBLIC_KEY || '';
 function clearGrant() { try { localStorage.removeItem(GRANT_KEY); } catch { /* storage unavailable */ } }
@@ -25,6 +26,11 @@ export function ActivationGate({ children }: { children: ReactNode }) {
   const [attempt, setAttempt] = useState(0);
   const [backupNotice, setBackupNotice] = useState('');
   const [offlineExpires, setOfflineExpires] = useState<number | null>(null);
+  const [pendingRestriction, setPendingRestriction] = useState<'locked' | 'unavailable' | null>(null);
+  function restrict(next: 'locked' | 'unavailable') {
+    if (hasUnsavedEditors()) { setPendingRestriction(next); return; }
+    setPendingRestriction(null); setState(next);
+  }
   function exportLocalData() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -40,7 +46,8 @@ export function ActivationGate({ children }: { children: ReactNode }) {
       const expires = await cachedGrant();
       if (cancelled) return;
       setOfflineExpires(expires);
-      setState(expires ? 'offline' : 'unavailable');
+      if (expires) { setPendingRestriction(null); setState('offline'); }
+      else restrict('unavailable');
     }
     async function check() {
       let response: Response;
@@ -48,34 +55,51 @@ export function ActivationGate({ children }: { children: ReactNode }) {
       catch { if (!cancelled) await fallback(); return; }
       if (cancelled) return;
       if (response.status === 401 || response.status === 403) {
-        clearGrant(); setOfflineExpires(null); setState('locked'); return;
+        clearGrant(); setOfflineExpires(null); restrict('locked'); return;
       }
       if (response.status >= 500) { await fallback(); return; }
-      if (!response.ok) { setState('unavailable'); return; }
+      if (!response.ok) { restrict('unavailable'); return; }
       try {
         const data = await response.json();
         if (cancelled) return;
-        if (data.active !== true) { clearGrant(); setState('unavailable'); return; }
+        if (data.active !== true) { clearGrant(); restrict('unavailable'); return; }
         const expires = typeof data.offlineGrant === 'string' && PUBLIC_KEY
           ? await verifyOfflineGrant(data.offlineGrant, PUBLIC_KEY, location.origin) : null;
         if (cancelled) return;
         if (expires) { try { localStorage.setItem(GRANT_KEY, data.offlineGrant); } catch { /* online access remains available */ } }
         else clearGrant();
-        setOfflineExpires(expires); setState('active');
+        setOfflineExpires(expires); setPendingRestriction(null); setState('active');
       } catch { if (!cancelled) { clearGrant(); setState('unavailable'); } }
     }
     const timeout = window.setTimeout(() => controller.abort(), 12000);
     void check().finally(() => window.clearTimeout(timeout));
     return () => { cancelled = true; window.clearTimeout(timeout); controller.abort(); };
   }, [attempt]);
-  // Preserve the editor while a temporary connection is retried. Mid-edit
-  // revocation/expiry handling requires a separate unsaved-change policy.
+  // Recheck access periodically and when connectivity changes. If a draft is
+  // dirty, keep it mounted until the user saves or explicitly discards it.
   useEffect(() => {
-    if (state !== 'offline') return;
-    const reconnect = () => setAttempt(n => n + 1);
-    window.addEventListener('online', reconnect);
-    return () => window.removeEventListener('online', reconnect);
-  }, [state]);
+    if (state !== 'active' && state !== 'offline') return;
+    if (pendingRestriction) return;
+    const recheck = () => setAttempt(n => n + 1);
+    const interval = window.setInterval(recheck, 5 * 60 * 1000);
+    window.addEventListener('online', recheck);
+    window.addEventListener('offline', recheck);
+    const expiry = state === 'offline' && offlineExpires !== null
+      ? window.setTimeout(recheck, Math.max(0, offlineExpires - Date.now())) : undefined;
+    return () => {
+      window.clearInterval(interval);
+      if (expiry !== undefined) window.clearTimeout(expiry);
+      window.removeEventListener('online', recheck);
+      window.removeEventListener('offline', recheck);
+    };
+  }, [state, offlineExpires, pendingRestriction]);
+  useEffect(() => {
+    if (!pendingRestriction) return;
+    const interval = window.setInterval(() => {
+      if (!hasUnsavedEditors()) { setState(pendingRestriction); setPendingRestriction(null); }
+    }, 250);
+    return () => window.clearInterval(interval);
+  }, [pendingRestriction]);
   async function activate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -102,7 +126,8 @@ export function ActivationGate({ children }: { children: ReactNode }) {
     } finally { setBusy(false); }
   }
   if (state === 'active' || state === 'offline') return <>
-    {state === 'offline' && <aside role="status" className="alert">Sin conexión con Labbb. Permiso temporal hasta {offlineExpires ? new Date(offlineExpires).toLocaleString('es-AR') : ''}. <button type="button" className="btn" onClick={() => setAttempt(n => n + 1)}>Verificar conexión</button></aside>}
+    {pendingRestriction && <aside role="alert" className="alert alert-error">No pudimos renovar tu autorización. Guardá los cambios pendientes o elegí salir sin guardar para finalizar el acceso. <button type="button" className="btn" onClick={() => { if (window.confirm('¿Descartar los cambios sin guardar?')) { setState(pendingRestriction); setPendingRestriction(null); } }}>Salir sin guardar</button> <button type="button" className="btn" onClick={() => setAttempt(n => n + 1)}>Reintentar verificación</button></aside>}
+    {state === 'offline' && !pendingRestriction && <aside role="status" className="alert">Sin conexión con Labbb. Permiso temporal hasta {offlineExpires ? new Date(offlineExpires).toLocaleString('es-AR') : ''}. <button type="button" className="btn" onClick={() => setAttempt(n => n + 1)}>Verificar conexión</button></aside>}
     {children}
   </>;
   return <main className="fatal-error">
