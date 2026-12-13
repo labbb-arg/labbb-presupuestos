@@ -103,8 +103,15 @@ export function createActivationServer(core, { adminSecret, origin, secureCookie
       if (path === '/api/admin/issue') {
         const reference = onlyField(await readJson(req),'paymentReference');
         if (!/^[A-Za-z0-9_-]{1,100}$/.test(reference)) throw new RequestError(400);
-        const issued = core.issueVerifiedPurchase(reference);
-        return send(res,201,issued);
+        try {
+          const issued = core.issueVerifiedPurchase(reference);
+          return send(res,201,issued);
+        } catch (error) {
+          if (error?.code === 'ERR_SQLITE_ERROR' && error?.errcode === 2067 && String(error.message).includes('licenses.payment_reference')) {
+            return send(res,409,{error:'Esta referencia de pago ya tiene una licencia registrada.'});
+          }
+          throw error;
+        }
       }
       if (path === '/api/admin/recover') {
         const body = await readJson(req);
