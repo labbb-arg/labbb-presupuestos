@@ -155,3 +155,19 @@ test('five-minute session check detects revocation without reload and preserves 
   expect(await page.evaluate(()=>localStorage.getItem('quotation-manager:v1'))).toContain('Cliente borrador pendiente');
   expect(await page.evaluate(()=>localStorage.getItem('labbb:offline-grant:v1'))).toBeNull();
 });
+
+test('returning to a visible tab checks revocation without waiting for periodic interval',async({page,request})=>{
+  const headers={Authorization:'Bearer '+process.env.LABBB_ADMIN_SECRET};
+  const issued=await request.post('http://127.0.0.1:8787/api/admin/issue',{headers,data:{paymentReference:randomUUID()}});
+  expect(issued.status()).toBe(201);
+  const {id,activationCode}=await issued.json();
+  await page.goto('/');
+  await page.getByLabel('Código de activación').fill(activationCode);
+  await page.getByRole('button',{name:'Activar producto',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Inicio',exact:true})).toBeVisible();
+  expect((await request.post('http://127.0.0.1:8787/api/admin/revoke',{headers,data:{id}})).status()).toBe(200);
+  const response=page.waitForResponse(r=>r.url().endsWith('/api/session')&&r.status()===401);
+  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await response;
+  await expect(page.getByLabel('Código de activación')).toBeVisible();
+});
