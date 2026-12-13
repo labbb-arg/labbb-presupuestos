@@ -10,7 +10,7 @@ import { openLicenseRepository } from '../server/license-sqlite.mjs';
 
 const cleanups: (()=>Promise<void>)[]=[];
 afterEach(async()=>{for(const cleanup of cleanups.splice(0)) await cleanup();});
-async function setup(secureCookies=false, limits: {rateWindowMs?:number; activationLimit?:number; adminLimit?:number; sessionLimit?:number; clock?:()=>number} = {}) {
+async function setup(secureCookies=false, limits: {rateWindowMs?:number; activationLimit?:number; adminLimit?:number; sessionLimit?:number; perSessionLimit?:number; maxSessionBuckets?:number; clock?:()=>number} = {}) {
   const origin=secureCookies?'https://presupuestos.example.test':'http://localhost:5173';
   const secret=randomBytes(32).toString('base64url');
   const repository=openLicenseRepository(':memory:');
@@ -208,5 +208,53 @@ describe('session renewal HTTP contract',()=>{
     const rejected=await post('/api/session',{}, {Cookie:original+'; '+original});
     expect(rejected.status).toBe(401);
     expect(rejected.headers.get('set-cookie')).toBeNull();
+  });
+});
+
+describe('bounded individual session budgets',()=>{
+  it('isolates excessive requests from one buyer without exhausting another buyer budget',async()=>{
+    let time=1000;
+    const {post,issue}=await setup(false,{perSessionLimit:2,sessionLimit:8,clock:()=>time});
+    const a=await issue('buyer-a');
+    const b=await issue('buyer-b');
+    const activate=async(code:string)=>{
+      const res=await post('/api/activate',{code});
+      expect(res.status).toBe(200);
+      return {Cookie:res.headers.get('set-cookie')!.split(';')[0]};
+    };
+    const ha=await activate(a.activationCode);
+    const hb=await activate(b.activationCode);
+    for(let i=0;i<2;i++) expect((await post('/api/session',{},ha)).status).toBe(200);
+    for(let i=0;i<10;i++) {
+      const res=await post('/api/session',{},ha);
+      expect(res.status).toBe(429);
+      expect(res.headers.get('retry-after')).toBe('60');
+    }
+    expect((await post('/api/session',{},hb)).status).toBe(200);
+    time+=60000;
+    expect((await post('/api/session',{},ha)).status).toBe(200);
+  });
+  it('does not consume the shared budget for missing or malformed credentials',async()=>{
+    const {post,issue}=await setup(false,{sessionLimit:1});
+    for(let i=0;i<5;i++) expect((await post('/api/session',{}, {Cookie:'labbb_session_dev=invalid'})).status).toBe(401);
+    const p=await issue();
+    const res=await post('/api/activate',{code:p.activationCode});
+    const headers={Cookie:res.headers.get('set-cookie')!.split(';')[0]};
+    expect((await post('/api/session',{},headers)).status).toBe(200);
+    expect((await post('/api/session',{},headers)).status).toBe(429);
+  });
+  it('bounds the per-session bucket map and frees expired entries',async()=>{
+    let time=1000;
+    const {post,issue}=await setup(false,{maxSessionBuckets:1,sessionLimit:8,clock:()=>time});
+    const a=await issue('bucket-a');
+    const b=await issue('bucket-b');
+    const ra=await post('/api/activate',{code:a.activationCode});
+    const rb=await post('/api/activate',{code:b.activationCode});
+    const ha={Cookie:ra.headers.get('set-cookie')!.split(';')[0]};
+    const hb={Cookie:rb.headers.get('set-cookie')!.split(';')[0]};
+    expect((await post('/api/session',{},ha)).status).toBe(200);
+    expect((await post('/api/session',{},hb)).status).toBe(429);
+    time+=60000;
+    expect((await post('/api/session',{},hb)).status).toBe(200);
   });
 });
