@@ -1,9 +1,9 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 // @ts-expect-error Prototype JavaScript module lacks declarations.
 import { createLicenseCore } from '../server/license-core.mjs';
 // @ts-expect-error Prototype JavaScript module lacks declarations.
@@ -11,6 +11,9 @@ import { openLicenseRepository } from '../server/license-sqlite.mjs';
 
 // @ts-expect-error Prototype JavaScript module lacks declarations.
 import { createLicenseSnapshot, verifyLicenseSnapshot } from '../server/license-backup.mjs';
+
+// @ts-expect-error Prototype JavaScript module lacks declarations.
+import { encryptLicenseSnapshot, decryptLicenseSnapshot } from '../server/backup-encryption.mjs';
 
 const directories: string[] = [];
 const connections: {close():void}[] = [];
@@ -183,5 +186,38 @@ describe('license database snapshots',()=>{
     writeFileSync(dest,'not a database');
     expect(()=>verifyLicenseSnapshot(dest)).toThrow();
     await expect(createLicenseSnapshot(filename,filename)).rejects.toThrow();
+  });
+});
+
+describe('authenticated encrypted license snapshots',()=>{
+  it('round trips an encrypted snapshot without exposing payment references and refuses overwrite',async()=>{
+    const {filename,core}=fixture();
+    const p=core.issueVerifiedPurchase('private-payment-reference');
+    const session=core.redeem(p.activationCode);
+    const snapshot=filename+'.snapshot', encrypted=filename+'.enc', restored=filename+'.restored';
+    await createLicenseSnapshot(filename,snapshot);
+    const key=randomBytes(32);
+    encryptLicenseSnapshot(snapshot,encrypted,key);
+    expect(readFileSync(encrypted).includes(Buffer.from('private-payment-reference'))).toBe(false);
+    expect(statSync(encrypted).mode&0o777).toBe(0o600);
+    expect(decryptLicenseSnapshot(encrypted,restored,key)).toEqual({licenses:1,sessions:1});
+    expect(readFileSync(restored)).toEqual(readFileSync(snapshot));
+    const restoredRepo=openLicenseRepository(restored);connections.push(restoredRepo);
+    expect(createLicenseCore(restoredRepo).verify(session.session)).toBe(true);
+    expect(()=>encryptLicenseSnapshot(snapshot,encrypted,key)).toThrow();
+    expect(()=>decryptLicenseSnapshot(encrypted,restored,key)).toThrow();
+  });
+  it('rejects incorrect keys and modified encrypted contents before writing a restored database',async()=>{
+    const {filename}=fixture();
+    const snapshot=filename+'.snapshot', encrypted=filename+'.enc', restored=filename+'.restored';
+    await createLicenseSnapshot(filename,snapshot);
+    const key=randomBytes(32);
+    encryptLicenseSnapshot(snapshot,encrypted,key);
+    expect(()=>decryptLicenseSnapshot(encrypted,restored,randomBytes(32))).toThrow();
+    expect(existsSync(restored)).toBe(false);
+    const bytes=readFileSync(encrypted);bytes[bytes.length-1]^=1;
+    writeFileSync(encrypted,bytes);
+    expect(()=>decryptLicenseSnapshot(encrypted,restored,key)).toThrow();
+    expect(existsSync(restored)).toBe(false);
   });
 });
