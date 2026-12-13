@@ -129,3 +129,27 @@ describe('sliding session renewal against real SQLite',()=>{
     expect(core.renew(session.session)).toEqual(renewed);
   });
 });
+
+describe('low-write session heartbeat',()=>{
+  it('checks active licenses every five minutes without writing until an hour of extension is due',()=>{
+    const {repo,filename}=fixture();
+    let now=Date.UTC(2026,11,11);
+    const core=createLicenseCore(repo,{now:()=>now});
+    const p=core.issueVerifiedPurchase('heartbeat-test');
+    const session=core.redeem(p.activationCode);
+    const raw=new DatabaseSync(filename);
+    try {
+      raw.exec("CREATE TABLE heartbeat_writes (n INTEGER); CREATE TRIGGER count_renewals AFTER UPDATE ON sessions BEGIN INSERT INTO heartbeat_writes VALUES (1); END;");
+      for(let i=0;i<11;i++){
+        now+=300000;
+        expect(core.renew(session.session)).toEqual({expires:session.expires});
+      }
+      expect(raw.prepare('SELECT COUNT(*) AS n FROM heartbeat_writes').get()?.n).toBe(0);
+      now+=300000;
+      expect(core.renew(session.session)).toEqual({expires:now+30*86400000});
+      expect(raw.prepare('SELECT COUNT(*) AS n FROM heartbeat_writes').get()?.n).toBe(1);
+      core.revoke(p.id);
+      expect(core.renew(session.session)).toBeNull();
+    } finally {raw.close();}
+  });
+});
