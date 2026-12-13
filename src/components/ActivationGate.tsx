@@ -3,6 +3,7 @@ import { Field } from './ui';
 import { STORAGE_KEY, downloadText } from '../lib/storage';
 import { verifyOfflineGrant } from '../lib/offlineGrant';
 import { hasUnsavedEditors } from '../lib/unsavedGuard';
+const RECHECK_MS = 30_000;
 const GRANT_KEY = 'labbb:offline-grant:v1';
 const PUBLIC_KEY = import.meta.env.VITE_LABBB_OFFLINE_PUBLIC_KEY || '';
 function clearGrant() { try { localStorage.removeItem(GRANT_KEY); } catch { /* storage unavailable */ } }
@@ -69,7 +70,7 @@ export function ActivationGate({ children }: { children: ReactNode }) {
         if (expires) { try { localStorage.setItem(GRANT_KEY, data.offlineGrant); } catch { /* online access remains available */ } }
         else clearGrant();
         setOfflineExpires(expires); setPendingRestriction(null); setState('active');
-      } catch { if (!cancelled) { clearGrant(); setState('unavailable'); } }
+      } catch { if (!cancelled) { clearGrant(); restrict('unavailable'); } }
     }
     const timeout = window.setTimeout(() => controller.abort(), 12000);
     void check().finally(() => window.clearTimeout(timeout));
@@ -81,7 +82,7 @@ export function ActivationGate({ children }: { children: ReactNode }) {
     if (state !== 'active' && state !== 'offline') return;
     if (pendingRestriction) return;
     const recheck = () => setAttempt(n => n + 1);
-    const interval = window.setInterval(recheck, 5 * 60 * 1000);
+    const interval = window.setInterval(recheck, RECHECK_MS);
     window.addEventListener('online', recheck);
     window.addEventListener('offline', recheck);
     const expiry = state === 'offline' && offlineExpires !== null
