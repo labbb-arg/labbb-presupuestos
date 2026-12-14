@@ -15,6 +15,9 @@ import { createLicenseSnapshot, verifyLicenseSnapshot, readSnapshotSequence } fr
 // @ts-expect-error Prototype JavaScript module lacks declarations.
 import { encryptLicenseSnapshot, decryptLicenseSnapshot } from '../server/backup-encryption.mjs';
 
+// @ts-expect-error Prototype JavaScript module lacks declarations.
+import { createBackupWorker } from '../server/backup-worker.mjs';
+
 const directories: string[] = [];
 const connections: {close():void}[] = [];
 function fixture() {
@@ -271,5 +274,29 @@ describe('external backup checkpoint',()=>{
     expect(repo.confirmExternalBackup(3,at)).toBeNull();
     expect(repo.confirmExternalBackup(0,at)).toBeNull();
     expect(repo.backupStatus()).toMatchObject({confirmedSeq:1,pending:1});
+  });
+});
+
+describe('hybrid backup worker',()=>{
+  it('confirms critical operations only after exact external readback, retries failures and preserves later changes',async()=>{
+    const {repo,core,filename}=fixture();
+    let now=Date.UTC(2026,11,14);
+    const objects=new Map<string,Buffer>();
+    let bad=true;
+    let changed=false;
+    const p=core.issueVerifiedPurchase('worker-critical');
+    const worker=createBackupWorker({repository:repo,source:filename,key:randomBytes(32),now:()=>now,storage:{
+      async put(name:string,bytes:Buffer){objects.set(name,Buffer.from(bytes));if(!changed){changed=true;core.redeem(p.activationCode);}},
+      async get(name:string){return bad?Buffer.from('invalid'):objects.get(name);}
+    }});
+    expect((await worker.tick()).status).toBe('failed');
+    expect(repo.backupStatus()).toMatchObject({confirmedSeq:0,pending:2});
+    expect((await worker.tick()).status).toBe('retry');
+    now+=5000;bad=false;
+    expect((await worker.tick()).status).toBe('confirmed');
+    expect(repo.backupStatus()).toMatchObject({confirmedSeq:2,pending:0});
+    expect((await worker.tick()).status).toBe('idle');
+    now+=86400000;
+    expect((await worker.tick()).status).toBe('confirmed');
   });
 });
