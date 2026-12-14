@@ -68,9 +68,17 @@ export function openLicenseRepository(filename) {
     COUNT(CASE WHEN e.kind!='renewal' THEN 1 END) AS criticalPending,
     COUNT(e.seq) AS pending FROM backup_checkpoint c
     LEFT JOIN backup_events e ON e.seq>c.confirmed_seq WHERE c.singleton=1`);
+  const confirmBackup = db.prepare(`UPDATE backup_checkpoint SET confirmed_seq=?, confirmed_at=?
+    WHERE singleton=1 AND confirmed_seq<=? AND ?<=COALESCE((SELECT MAX(seq) FROM backup_events),0)
+    RETURNING confirmed_seq AS confirmedSeq, confirmed_at AS confirmedAt`);
   const list = db.prepare('SELECT id, payment_reference AS paymentReference, activation_expires AS activationExpires, redeemed_at AS redeemedAt, revoked_at AS revokedAt FROM licenses ORDER BY rowid DESC LIMIT ? OFFSET ?');
   return {
     backupStatus() { return backupStatus.get(); },
+    confirmExternalBackup(seq, at) {
+      if (!Number.isSafeInteger(seq)||seq<0||!Number.isSafeInteger(at)||at<0) throw Error('Invalid backup checkpoint');
+      // Only the trusted backup worker may call this after verifying external persistence.
+      return confirmBackup.get(seq,at,seq,seq) ?? null;
+    },
     recoverAtomically(id, hash, expires, at) {
       db.exec('BEGIN IMMEDIATE');
       try {
