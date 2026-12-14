@@ -10,7 +10,7 @@ import { createLicenseCore } from '../server/license-core.mjs';
 import { openLicenseRepository } from '../server/license-sqlite.mjs';
 
 // @ts-expect-error Prototype JavaScript module lacks declarations.
-import { createLicenseSnapshot, verifyLicenseSnapshot } from '../server/license-backup.mjs';
+import { createLicenseSnapshot, verifyLicenseSnapshot, readSnapshotSequence } from '../server/license-backup.mjs';
 
 // @ts-expect-error Prototype JavaScript module lacks declarations.
 import { encryptLicenseSnapshot, decryptLicenseSnapshot } from '../server/backup-encryption.mjs';
@@ -253,5 +253,23 @@ describe('durable commercial backup obligations',()=>{
       expect(core.redeem(p.activationCode)).not.toBeNull();
       expect(repo.backupStatus()).toMatchObject({pending:2,criticalPending:2});
     } finally {raw.close();}
+  });
+});
+
+describe('external backup checkpoint',()=>{
+  it('acknowledges only the events in a verified snapshot, not newer commercial changes',async()=>{
+    const {repo,core,filename,open}=fixture();
+    const purchase=core.issueVerifiedPurchase('checkpoint-test');
+    const snapshot=filename+'.checkpoint';
+    await createLicenseSnapshot(filename,snapshot);
+    expect(readSnapshotSequence(snapshot)).toBe(1);
+    core.redeem(purchase.activationCode);
+    expect(repo.backupStatus()).toMatchObject({pending:2,criticalPending:2});
+    const at=Date.now();
+    expect(repo.confirmExternalBackup(readSnapshotSequence(snapshot),at)).toEqual({confirmedSeq:1,confirmedAt:at});
+    expect(open().backupStatus()).toMatchObject({confirmedSeq:1,latestSeq:2,pending:1,criticalPending:1});
+    expect(repo.confirmExternalBackup(3,at)).toBeNull();
+    expect(repo.confirmExternalBackup(0,at)).toBeNull();
+    expect(repo.backupStatus()).toMatchObject({confirmedSeq:1,pending:1});
   });
 });
