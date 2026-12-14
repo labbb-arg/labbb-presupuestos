@@ -221,3 +221,37 @@ describe('authenticated encrypted license snapshots',()=>{
     expect(existsSync(restored)).toBe(false);
   });
 });
+
+describe('durable commercial backup obligations',()=>{
+  it('records critical changes and renewal separately and survives database reopen',()=>{
+    const {repo,open}=fixture();
+    let now=Date.UTC(2026,11,14);
+    const core=createLicenseCore(repo,{now:()=>now});
+    expect(repo.backupStatus()).toMatchObject({confirmedSeq:0,latestSeq:0,pending:0,criticalPending:0});
+    const p=core.issueVerifiedPurchase('backup-outbox');
+    const session=core.redeem(p.activationCode);
+    expect(repo.backupStatus()).toMatchObject({pending:2,criticalPending:2});
+    now+=3600000;
+    core.renew(session.session);
+    expect(repo.backupStatus()).toMatchObject({pending:3,criticalPending:2});
+    core.recoverVerifiedPurchase(p.id);
+    core.revoke(p.id);
+    core.revoke(p.id);
+    const reopened=open();
+    expect(reopened.backupStatus()).toMatchObject({confirmedSeq:0,latestSeq:5,pending:5,criticalPending:4});
+  });
+  it('does not record failed or rolled back commercial operations',()=>{
+    const {repo,core,filename}=fixture();
+    const p=core.issueVerifiedPurchase('outbox-rollback');
+    expect(()=>core.issueVerifiedPurchase('outbox-rollback')).toThrow();
+    const raw=new DatabaseSync(filename);
+    try {
+      raw.exec("CREATE TRIGGER fail_outbox_test BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT,'test rollback'); END;");
+      expect(()=>core.redeem(p.activationCode)).toThrow();
+      expect(repo.backupStatus()).toMatchObject({pending:1,criticalPending:1});
+      raw.exec('DROP TRIGGER fail_outbox_test');
+      expect(core.redeem(p.activationCode)).not.toBeNull();
+      expect(repo.backupStatus()).toMatchObject({pending:2,criticalPending:2});
+    } finally {raw.close();}
+  });
+});
