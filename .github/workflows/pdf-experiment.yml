@@ -16,6 +16,20 @@ jobs:
           cache: pnpm
       - name: Verify frozen install
         run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Evaluate exact S3 SDK candidate in isolated workspace
+        run: |
+          scratch=$(mktemp -d)
+          cd "$scratch"
+          printf '{"name":"labbb-s3-sdk-evaluation","version":"1.0.0","private":true,"type":"module"}\n' > package.json
+          version=$(npm view @aws-sdk/client-s3 version)
+          echo "S3_SDK_CANDIDATE $version"
+          pnpm add --save-exact --ignore-scripts "@aws-sdk/client-s3@$version"
+          pnpm audit --prod --audit-level moderate
+          pnpm licenses list --prod
+          node --input-type=module -e "import {S3Client,PutObjectCommand,GetObjectCommand} from '@aws-sdk/client-s3'; if(!S3Client||!PutObjectCommand||!GetObjectCommand) throw Error('SDK exports missing')"
+          echo 'S3_SDK_MANIFEST_START'
+          cat package.json
+          echo 'S3_SDK_MANIFEST_END'
       - name: Dependency licenses
         run: pnpm licenses list --prod
       - name: Production vulnerability gate
