@@ -15,6 +15,14 @@ export function verifyLicenseSnapshot(filename) {
     return {licenses:db.prepare('SELECT COUNT(*) AS n FROM licenses').get().n,sessions:db.prepare('SELECT COUNT(*) AS n FROM sessions').get().n};
   } finally {db.close();}
 }
+export function readSnapshotSequence(filename) {
+  verifyLicenseSnapshot(filename);
+  const db=new DatabaseSync(filename,{readOnly:true});
+  try {
+    const row=db.prepare('SELECT COALESCE(MAX(seq),0) AS seq FROM backup_events').get();
+    return row.seq;
+  } finally {db.close();}
+}
 export async function createLicenseSnapshot(source,destination) {
   if(resolve(source)===resolve(destination)) throw Error('Source and destination must differ');
   if(!lstatSync(source).isFile()) throw Error('Source must be a regular file');
