@@ -19,7 +19,10 @@ export function createS3BackupStorage({client,PutObjectCommand,GetObjectCommand,
       const signal=AbortSignal.timeout(timeoutMs);
       const result=await client.send(new GetObjectCommand({Bucket:bucket,Key:name}),{abortSignal:signal});
       const body=result.Body;
+      const abortBody=()=>body?.destroy?.(new Error('Backup download timed out'));
+      signal.addEventListener('abort',abortBody,{once:true});
       try {
+        signal.throwIfAborted();
         if(!body||typeof body[Symbol.asyncIterator]!=='function') throw Error('Missing backup response body');
         if(!Number.isSafeInteger(result.ContentLength)||result.ContentLength<1||result.ContentLength>MAX_BYTES) throw Error('Invalid backup response size');
         const chunks=[];let length=0;
@@ -32,7 +35,7 @@ export function createS3BackupStorage({client,PutObjectCommand,GetObjectCommand,
         signal.throwIfAborted();
         if(length!==result.ContentLength) throw Error('Incomplete backup response');
         return Buffer.concat(chunks,length);
-      } finally {body?.destroy?.();}
+      } finally {signal.removeEventListener('abort',abortBody);body?.destroy?.();}
     }
   };
 }
