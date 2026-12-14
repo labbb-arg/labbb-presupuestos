@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mkdtempSync, rmSync, statSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,6 +17,9 @@ import { encryptLicenseSnapshot, decryptLicenseSnapshot } from '../server/backup
 
 // @ts-expect-error Prototype JavaScript module lacks declarations.
 import { createBackupWorker } from '../server/backup-worker.mjs';
+
+// @ts-expect-error Prototype JavaScript module lacks declarations.
+import { startBackupScheduler } from '../server/backup-scheduler.mjs';
 
 const directories: string[] = [];
 const connections: {close():void}[] = [];
@@ -298,5 +301,32 @@ describe('hybrid backup worker',()=>{
     expect((await worker.tick()).status).toBe('idle');
     now+=86400000;
     expect((await worker.tick()).status).toBe('confirmed');
+  });
+});
+
+describe('automatic backup scheduler',()=>{
+  it('starts immediately, never overlaps work and waits for active backup on shutdown',async()=>{
+    vi.useFakeTimers();
+    let release!:()=>void;
+    const tick=vi.fn(()=>new Promise<void>(resolve=>{release=resolve;}));
+    const scheduler=startBackupScheduler({tick});
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      expect(tick).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(tick).toHaveBeenCalledTimes(1);
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(tick).toHaveBeenCalledTimes(2);
+      let stopped=false;
+      const stopping=scheduler.stop().then(()=>{stopped=true;});
+      await Promise.resolve();
+      expect(stopped).toBe(false);
+      release();
+      await stopping;
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(tick).toHaveBeenCalledTimes(2);
+    } finally {release?.();await scheduler.stop();vi.useRealTimers();}
   });
 });
