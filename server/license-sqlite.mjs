@@ -31,8 +31,46 @@ export function openLicenseRepository(filename) {
   const deleteSessions = db.prepare('DELETE FROM sessions WHERE license_id=?');
   db.exec('CREATE TABLE IF NOT EXISTS license_recoveries (id INTEGER PRIMARY KEY, license_id TEXT NOT NULL REFERENCES licenses(id), recovered_at INTEGER NOT NULL) STRICT;');
   const auditRecovery = db.prepare('INSERT INTO license_recoveries (license_id,recovered_at) VALUES (?,?)');
+  // Transactional outbox: triggers participate in the same commit as the mutation.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS backup_events (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      license_id TEXT NOT NULL REFERENCES licenses(id),
+      kind TEXT NOT NULL CHECK(kind IN ('purchase','activation','recovery','revocation','renewal')),
+      created_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS backup_checkpoint (
+      singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+      confirmed_seq INTEGER NOT NULL,
+      confirmed_at INTEGER
+    ) STRICT;
+    INSERT OR IGNORE INTO backup_checkpoint VALUES (1,0,NULL);
+    CREATE TRIGGER IF NOT EXISTS backup_purchase AFTER INSERT ON licenses BEGIN
+      INSERT INTO backup_events(license_id,kind,created_at) VALUES(NEW.id,'purchase',unixepoch()*1000);
+    END;
+    CREATE TRIGGER IF NOT EXISTS backup_activation AFTER INSERT ON sessions BEGIN
+      INSERT INTO backup_events(license_id,kind,created_at) VALUES(NEW.license_id,'activation',unixepoch()*1000);
+    END;
+    CREATE TRIGGER IF NOT EXISTS backup_recovery AFTER INSERT ON license_recoveries BEGIN
+      INSERT INTO backup_events(license_id,kind,created_at) VALUES(NEW.license_id,'recovery',NEW.recovered_at);
+    END;
+    CREATE TRIGGER IF NOT EXISTS backup_revocation AFTER UPDATE OF revoked_at ON licenses
+      WHEN OLD.revoked_at IS NULL AND NEW.revoked_at IS NOT NULL BEGIN
+      INSERT INTO backup_events(license_id,kind,created_at) VALUES(NEW.id,'revocation',NEW.revoked_at);
+    END;
+    CREATE TRIGGER IF NOT EXISTS backup_renewal AFTER UPDATE OF expires ON sessions
+      WHEN NEW.expires>OLD.expires BEGIN
+      INSERT INTO backup_events(license_id,kind,created_at) VALUES(NEW.license_id,'renewal',unixepoch()*1000);
+    END;
+  `);
+  const backupStatus = db.prepare(`SELECT c.confirmed_seq AS confirmedSeq,c.confirmed_at AS confirmedAt,
+    COALESCE(MAX(e.seq),c.confirmed_seq) AS latestSeq,
+    COUNT(CASE WHEN e.kind!='renewal' THEN 1 END) AS criticalPending,
+    COUNT(e.seq) AS pending FROM backup_checkpoint c
+    LEFT JOIN backup_events e ON e.seq>c.confirmed_seq WHERE c.singleton=1`);
   const list = db.prepare('SELECT id, payment_reference AS paymentReference, activation_expires AS activationExpires, redeemed_at AS redeemedAt, revoked_at AS revokedAt FROM licenses ORDER BY rowid DESC LIMIT ? OFFSET ?');
   return {
+    backupStatus() { return backupStatus.get(); },
     recoverAtomically(id, hash, expires, at) {
       db.exec('BEGIN IMMEDIATE');
       try {
