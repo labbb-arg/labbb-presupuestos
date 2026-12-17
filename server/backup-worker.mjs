@@ -37,7 +37,7 @@ export function createBackupWorker({repository,source,key,storage,budget,now=Dat
       await storage.put(object,bytes);
       const retrieved=await storage.get(object);
       if(!Buffer.isBuffer(retrieved)||digest(retrieved)!==checksum) throw Error('External backup readback mismatch');
-      const confirmed=repository.confirmExternalBackup(seq,now());
+      const confirmed=repository.recordVerifiedBackup({object,seq,confirmedAt:now(),bytes:bytes.length,checksum});
       if(!confirmed) throw Error('Checkpoint rejected');
       failures=0;retryAt=0;
       return {status:'confirmed',seq,object,checksum};
