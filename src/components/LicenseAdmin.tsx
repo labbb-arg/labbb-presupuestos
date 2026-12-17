@@ -3,7 +3,10 @@ import { useState, type FormEvent } from 'react';
 type License = { id: string; paymentReference: string; status: 'pending' | 'activated' | 'expired' | 'revoked'; activationExpires: number; redeemedAt: number | null; revokedAt: number | null };
 const labels = { pending: 'Pendiente', activated: 'Activada', expired: 'Código vencido', revoked: 'Revocada' };
 const PAGE_SIZE = 50;
+type BackupOverview = { configured: false } | { configured: true; backup: { confirmedAt: number | null; pending: number; criticalPending: number }; budget: { attempts: number; maxAttempts: number; uploadBytes: number; maxUploadBytes: number; readBytes: number; maxReadBytes: number }; alerts: { code: string; level: number }[] };
+const alertLabels: Record<string,string> = { backup_budget:'Consumo de respaldos', backup_failure:'Error de respaldo', critical_backup_delayed:'Operaciones críticas pendientes', backup_stale:'Respaldo externo desactualizado' };
 export function LicenseAdmin() {
+  const [backup, setBackup] = useState<BackupOverview | null>(null);
   const [secret, setSecret] = useState('');
   const [authenticated, setAuthenticated] = useState(false);
   const [reference, setReference] = useState('');
@@ -24,7 +27,7 @@ export function LicenseAdmin() {
       body: JSON.stringify(body),
     });
     if (response.status === 401) {
-      setAuthenticated(false); setSecret(''); setLicenses([]); setIssued(null); setRecover(null); setVerifiedBuyer(false); setRevoke(null);
+      setBackup(null); setAuthenticated(false); setSecret(''); setLicenses([]); setIssued(null); setRecover(null); setVerifiedBuyer(false); setRevoke(null);
       throw new Error('Acceso administrativo no autorizado.');
     }
     if (response.status === 429) throw new Error('Demasiadas solicitudes. Intentá más tarde.');
@@ -54,7 +57,7 @@ export function LicenseAdmin() {
     });
   }
   function logout() {
-    setAuthenticated(false); setSecret(''); setLicenses([]); setIssued(null);
+    setBackup(null); setAuthenticated(false); setSecret(''); setLicenses([]); setIssued(null);
     setReference(''); setConfirmed(false); setNotice(''); setRevoke(null); setRecover(null); setVerifiedBuyer(false); setOffset(0);
   }
   const delivery = issued ? (deliveryKind === 'purchase' ? '¡Gracias por tu compra! ' : 'Te enviamos tu nuevo código para recuperar el acceso. ') + 'Ingresá a Labbb Presupuestos en ' + location.origin + '/ y activá tu producto con este código: ' + issued.activationCode + '. No compartas el código con otras personas.' : '';
@@ -68,6 +71,17 @@ export function LicenseAdmin() {
       <button className="btn btn-primary" disabled={busy}>Ingresar</button>
     </form> : <>
       <button className="btn" disabled={busy || Boolean(issued)} onClick={logout}>Cerrar administración</button>
+      <section aria-label="Estado de respaldos">
+        <h2>Protección de registros comerciales</h2>
+        <button className="btn" disabled={busy} onClick={() => void run(async () => { setBackup(null); setBackup(await call('backup-status', {})); })}>Consultar respaldos</button>
+        {!backup ? <p>Consultá el estado actual del servidor.</p> : !backup.configured ? <p role="status">Almacenamiento externo todavía no configurado. No hay protección externa confirmada.</p> : <>
+          <p>Último respaldo externo confirmado: {backup.backup.confirmedAt === null ? 'Ninguno' : new Date(backup.backup.confirmedAt).toLocaleString('es-AR')}</p>
+          <p>Operaciones pendientes: {backup.backup.pending}. Críticas: {backup.backup.criticalPending}.</p>
+          <p>Consumo reservado mensual: {Math.round(100*Math.max(backup.budget.attempts/backup.budget.maxAttempts,backup.budget.uploadBytes/backup.budget.maxUploadBytes,backup.budget.readBytes/backup.budget.maxReadBytes))}% del límite interno.</p>
+          {backup.alerts.length ? <ul>{backup.alerts.map(alert => <li key={alert.code}>{alertLabels[alert.code] || 'Revisar estado de respaldo'} — nivel {alert.level}</li>)}</ul> : <p>Sin alertas registradas al momento de la consulta.</p>}
+          <p>Esta consulta no garantiza que las operaciones posteriores estén respaldadas. El límite interno no es un tope de facturación.</p>
+        </>}
+      </section>
       <h2>Registrar compra verificada</h2>
       <form onSubmit={submit}>
         <label htmlFor="purchase-ref">Referencia de pago</label>
