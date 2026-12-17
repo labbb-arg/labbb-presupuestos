@@ -71,9 +71,34 @@ export function openLicenseRepository(filename) {
   const confirmBackup = db.prepare(`UPDATE backup_checkpoint SET confirmed_seq=?, confirmed_at=?
     WHERE singleton=1 AND confirmed_seq<=? AND ?<=COALESCE((SELECT MAX(seq) FROM backup_events),0)
     RETURNING confirmed_seq AS confirmedSeq, confirmed_at AS confirmedAt`);
+  db.exec(`CREATE TABLE IF NOT EXISTS backup_catalog (
+    object_key TEXT PRIMARY KEY NOT NULL,
+    seq INTEGER NOT NULL CHECK(seq>=0),
+    confirmed_at INTEGER NOT NULL,
+    byte_length INTEGER NOT NULL CHECK(byte_length>0),
+    checksum TEXT NOT NULL CHECK(length(checksum)=64)
+  ) STRICT;`);
+  const insertBackup = db.prepare('INSERT INTO backup_catalog VALUES (?,?,?,?,?)');
+  const catalogList = db.prepare('SELECT object_key AS object,seq,confirmed_at AS confirmedAt,byte_length AS bytes,checksum FROM backup_catalog ORDER BY confirmed_at DESC,seq DESC');
+  const catalogTotals = db.prepare('SELECT COUNT(*) AS copies,COALESCE(SUM(byte_length),0) AS bytes FROM backup_catalog');
   const list = db.prepare('SELECT id, payment_reference AS paymentReference, activation_expires AS activationExpires, redeemed_at AS redeemedAt, revoked_at AS revokedAt FROM licenses ORDER BY rowid DESC LIMIT ? OFFSET ?');
   return {
     backupStatus() { return backupStatus.get(); },
+    listVerifiedBackups() { return catalogList.all().map(row=>({...row,verified:true})); },
+    backupCatalogTotals() { return catalogTotals.get(); },
+    recordVerifiedBackup({object,seq,confirmedAt,bytes,checksum}) {
+      if(typeof object!=='string'||!/^licenses\/[0-9T-Z-]+-[0-9]+-[0-9a-f-]{36}\.enc$/.test(object)||
+        !Number.isSafeInteger(seq)||seq<0||!Number.isSafeInteger(confirmedAt)||confirmedAt<0||
+        !Number.isSafeInteger(bytes)||bytes<1||typeof checksum!=='string'||!/^[a-f0-9]{64}$/.test(checksum)) throw Error('Invalid verified backup metadata');
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const checkpoint=confirmBackup.get(seq,confirmedAt,seq,seq);
+        if(!checkpoint) throw Error('Checkpoint rejected');
+        insertBackup.run(object,seq,confirmedAt,bytes,checksum);
+        db.exec('COMMIT');
+        return checkpoint;
+      } catch(error){db.exec('ROLLBACK');throw error;}
+    },
     confirmExternalBackup(seq, at) {
       if (!Number.isSafeInteger(seq)||seq<0||!Number.isSafeInteger(at)||at<0) throw Error('Invalid backup checkpoint');
       // Only the trusted backup worker may call this after verifying external persistence.
