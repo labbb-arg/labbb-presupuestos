@@ -30,7 +30,7 @@ function onlyField(body, key) {
 
 // Local development API. Production deployment requires TLS, proxy coordination,
 // distributed abuse controls and a final admin authentication review.
-export function createActivationServer(core, { adminSecret, origin, secureCookies = true, rateWindowMs = 60000, activationLimit = 20, adminLimit = 30, sessionLimit = 120, perSessionLimit = 12, maxSessionBuckets = 10000, clock = Date.now, offlineGrantSigner } = {}) {
+export function createActivationServer(core, { adminSecret, origin, secureCookies = true, rateWindowMs = 60000, activationLimit = 20, adminLimit = 30, sessionLimit = 120, perSessionLimit = 12, maxSessionBuckets = 10000, clock = Date.now, offlineGrantSigner, backupOverview } = {}) {
   if (typeof adminSecret !== 'string' || adminSecret.length < 43) throw new Error('Missing strong administrator secret');
   if (typeof origin !== 'string' || new URL(origin).origin !== origin) throw new Error('Invalid configured origin');
   if (secureCookies && !origin.startsWith('https://')) throw new Error('HTTPS origin required');
@@ -82,7 +82,7 @@ export function createActivationServer(core, { adminSecret, origin, secureCookie
     try {
       const path = req.url;
       if (req.method !== 'POST') return send(res,405,{error:'Solicitud no permitida'},{Allow:'POST'});
-      const admin = ['/api/admin/issue','/api/admin/revoke','/api/admin/list','/api/admin/recover'].includes(path);
+      const admin = ['/api/admin/issue','/api/admin/revoke','/api/admin/list','/api/admin/recover','/api/admin/backup-status'].includes(path);
       const category = admin ? 'admin' : path === '/api/activate' ? 'activate' : path === '/api/session' ? 'session' : null;
       if (category && category !== 'session') {
         const retry = consume(category, admin ? adminLimit : category === 'activate' ? activationLimit : sessionLimit);
@@ -92,6 +92,12 @@ export function createActivationServer(core, { adminSecret, origin, secureCookie
         if (req.headers.origin && req.headers.origin !== origin) return send(res,403,{error:'Solicitud no permitida'});
         if (!timingSafeEqual(hash(req.headers.authorization || ''),expected)) return send(res,401,{error:'Acceso no autorizado'});
       } else if (req.headers.origin !== origin) return send(res,403,{error:'Solicitud no permitida'});
+      if (path === '/api/admin/backup-status') {
+        const body=await readJson(req);
+        if(Object.keys(body).length) throw new RequestError(400);
+        if(typeof backupOverview!=='function') return send(res,200,{configured:false});
+        return send(res,200,{configured:true,...backupOverview()});
+      }
       if (path === '/api/admin/list') {
         const body = await readJson(req);
         if (Object.keys(body).some(key => key !== 'limit' && key !== 'offset')) throw new RequestError(400);
